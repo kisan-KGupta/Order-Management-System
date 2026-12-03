@@ -1,0 +1,39 @@
+export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+
+export interface OrderItem {
+  id: string;
+  orderId: string;
+  productId: string;
+  quantity: number;
+  unitPrice: string;
+  lineTotal: string;
+}
+
+export interface OrderCustomerSummary {
+  id: string;
+  fullName: string;
+  email: string;
+}
+
+export interface Order {
+  id: string;
+  customerId: string;
+  wholesalerId: string;
+  status: OrderStatus;
+  totalAmount: string;
+  idempotencyKey: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items?: OrderItem[];
+  customer?: OrderCustomerSummary;
+}
+
+export interface OrderStatusHistoryEntry {
+  id: string;
+  orderId: string;
+  fromStatus: OrderStatus | null;
+  toStatus: OrderStatus;
+  changedByUserId: string;
+  note: string;
+  createdAt: string;
+}
