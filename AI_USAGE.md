@@ -27,3 +27,9 @@ This file maintains an honest, transparent record of AI assistance and the devel
   - Resolved Windows `&` directory path `.cmd` shim issue by invoking Node CLI entrypoints directly in `package.json` scripts and using `@node-rs/argon2`.
 - **Developer Contributions**:
   - Specified `NUMERIC(12, 2)` monetary storage, non-superuser DB role, customer-scoped idempotency key, and Docker/lint/test verification requirements.
+
+### Phases 3–8: Core Modules, Frontend, Security Audit & SEC-10 Test DB Isolation
+- **AI Assistance**:
+  - Implemented Auth/RBAC/CSRF (Phase 3), Products/Inventory (Phase 4), Orders/Concurrency/Idempotency (Phase 5), React + Vite Frontend (Phase 6), read-only Security Audit (`docs/SECURITY_AUDIT.md`), Dependency Remediation (`docs/DEPENDENCY_SECURITY.md`), and **SEC-10** dedicated `inventory_orders_test` database isolation (`test_user`, `setupTestDb.ts`, `migrateTest.ts`, `testDbGuard.ts`, `test-db-guard.test.ts`, `README.md`).
+- **Developer Contributions**:
+  - Executed host PostgreSQL tests (`npm test`), identified the `inventory_orders` test-data leakage issue, approved **SEC-10** isolation first, and directed all security audit and remediation priorities.

@@ -45,9 +45,11 @@ export default function App() {
 
   if (checkingSession) {
     return (
-      <main className="app-shell">
-        <div className="card">
-          <p className="muted">Checking active session...</p>
+      <main className="auth-page">
+        <div className="auth-card">
+          <p className="muted" style={{ margin: 0 }}>
+            Checking active session...
+          </p>
         </div>
       </main>
     );
@@ -55,42 +57,23 @@ export default function App() {
 
   if (!user) {
     return (
-      <div className="app-shell">
-        {sessionNotice && (
-          <div className="alert alert-error" role="alert" style={{ maxWidth: 440, margin: '1rem auto' }}>
-            {sessionNotice}
-          </div>
-        )}
-        <AuthViews
-          onAuthenticated={(loggedInUser) => {
-            setSessionNotice(null);
-            setUser(loggedInUser);
-          }}
-        />
-      </div>
+      <AuthViews
+        sessionNotice={sessionNotice}
+        onAuthenticated={(loggedInUser) => {
+          setSessionNotice(null);
+          setUser(loggedInUser);
+        }}
+      />
     );
   }
 
-  return (
-    <div className="app-shell">
-      <header className="topbar">
-        <h1>Inventory &amp; Order Management</h1>
-        <div className="topbar-meta">
-          <span>
-            {user.fullName} ({user.email})
-          </span>
-          <span className="badge">{user.role}</span>
-          <button type="button" className="btn btn-sm" onClick={() => void handleLogout()}>
-            Sign Out
-          </button>
-        </div>
-      </header>
+  if (user.role === 'ADMIN') {
+    return <AdminDashboard currentUser={user} onLogout={() => void handleLogout()} />;
+  }
 
-      <main>
-        {user.role === 'ADMIN' && <AdminDashboard currentUser={user} />}
-        {user.role === 'WHOLESALER' && <WholesalerDashboard currentUser={user} />}
-        {user.role === 'CUSTOMER' && <CustomerDashboard />}
-      </main>
-    </div>
-  );
+  if (user.role === 'WHOLESALER') {
+    return <WholesalerDashboard currentUser={user} onLogout={() => void handleLogout()} />;
+  }
+
+  return <CustomerDashboard currentUser={user} onLogout={() => void handleLogout()} />;
 }

@@ -171,10 +171,13 @@ const mockState = vi.hoisted(() => {
       return { rows: [product], rowCount: 1 };
     }
 
-    if (normalized.includes('FROM products WHERE id = $1 AND deleted_at IS NULL')) {
+    if (normalized.includes('WHERE p.id = $1 AND p.deleted_at IS NULL AND u.is_active = TRUE')) {
       const id = params[0] as string;
       const found = products.find((p) => p.id === id && p.deleted_at === null);
-      return { rows: found ? [found] : [], rowCount: found ? 1 : 0 };
+      if (!found) return { rows: [], rowCount: 0 };
+      const ws = users.find((u) => u.id === found.wholesaler_id && u.is_active);
+      if (!ws) return { rows: [], rowCount: 0 };
+      return { rows: [{ ...found, wholesaler_name: ws.full_name }], rowCount: 1 };
     }
 
     if (normalized.startsWith('SELECT id, wholesaler_id, deleted_at FROM products WHERE id = $1')) {
@@ -190,7 +193,10 @@ const mockState = vi.hoisted(() => {
     }
 
     if (normalized.startsWith('SELECT COUNT(*)::int AS total FROM products')) {
-      let filtered = products.filter((p) => p.deleted_at === null);
+      let filtered = products.filter((p) => {
+        const ws = users.find((u) => u.id === p.wholesaler_id);
+        return p.deleted_at === null && ws?.is_active;
+      });
       let idx = 0;
       if (normalized.includes('wholesaler_id = $')) {
         const wid = params[idx++] as string;
@@ -201,12 +207,20 @@ const mockState = vi.hoisted(() => {
         filtered = filtered.filter(
           (p) => p.name.toLowerCase().includes(pattern) || p.sku.toLowerCase().includes(pattern),
         );
+      }
+      if (normalized.includes('stock_quantity > 0')) {
+        filtered = filtered.filter((p) => p.stock_quantity > 0);
+      } else if (normalized.includes('stock_quantity = 0')) {
+        filtered = filtered.filter((p) => p.stock_quantity === 0);
       }
       return { rows: [{ total: filtered.length }], rowCount: 1 };
     }
 
-    if (normalized.includes('FROM products WHERE deleted_at IS NULL')) {
-      let filtered = products.filter((p) => p.deleted_at === null);
+    if (normalized.includes('FROM products p INNER JOIN users u ON u.id = p.wholesaler_id WHERE p.deleted_at IS NULL')) {
+      let filtered = products.filter((p) => {
+        const ws = users.find((u) => u.id === p.wholesaler_id);
+        return p.deleted_at === null && ws?.is_active;
+      });
       let idx = 0;
       if (normalized.includes('wholesaler_id = $')) {
         const wid = params[idx++] as string;
@@ -218,9 +232,20 @@ const mockState = vi.hoisted(() => {
           (p) => p.name.toLowerCase().includes(pattern) || p.sku.toLowerCase().includes(pattern),
         );
       }
+      if (normalized.includes('stock_quantity > 0')) {
+        filtered = filtered.filter((p) => p.stock_quantity > 0);
+      } else if (normalized.includes('stock_quantity = 0')) {
+        filtered = filtered.filter((p) => p.stock_quantity === 0);
+      }
       const limit = Number(params[idx++] ?? 20);
       const offset = Number(params[idx++] ?? 0);
-      return { rows: filtered.slice(offset, offset + limit), rowCount: filtered.length };
+      return {
+        rows: filtered.slice(offset, offset + limit).map((p) => ({
+          ...p,
+          wholesaler_name: users.find((u) => u.id === p.wholesaler_id)?.full_name ?? '',
+        })),
+        rowCount: filtered.length,
+      };
     }
 
     if (normalized.startsWith('UPDATE products SET deleted_at = NOW()')) {

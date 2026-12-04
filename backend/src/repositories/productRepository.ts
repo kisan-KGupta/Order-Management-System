@@ -7,6 +7,8 @@ type Queryable = Pool | PoolClient;
 interface ProductRow {
   id: string;
   wholesaler_id: string;
+  wholesaler_name?: string;
+  wholesaler_is_active?: boolean;
   sku: string;
   name: string;
   description: string;
@@ -21,6 +23,7 @@ function toProduct(row: ProductRow): Product {
   return {
     id: row.id,
     wholesalerId: row.wholesaler_id,
+    ...(row.wholesaler_name !== undefined ? { wholesalerName: row.wholesaler_name } : {}),
     sku: row.sku,
     name: row.name,
     description: row.description,
@@ -68,9 +71,10 @@ export async function findActiveProductById(
   db: Queryable = pool,
 ): Promise<Product | null> {
   const result = await db.query<ProductRow>(
-    `SELECT id, wholesaler_id, sku, name, description, price, stock_quantity, created_at, updated_at
-     FROM products
-     WHERE id = $1 AND deleted_at IS NULL`,
+    `SELECT p.id, p.wholesaler_id, u.full_name AS wholesaler_name, p.sku, p.name, p.description, p.price, p.stock_quantity, p.created_at, p.updated_at
+     FROM products p
+     INNER JOIN users u ON u.id = p.wholesaler_id
+     WHERE p.id = $1 AND p.deleted_at IS NULL AND u.is_active = TRUE`,
     [productId],
   );
 
@@ -135,28 +139,38 @@ export async function listActiveProducts(
   filters: {
     wholesalerId?: string;
     search?: string;
+    inStock?: boolean;
     page: number;
     limit: number;
   },
   db: Queryable = pool,
 ): Promise<{ items: Product[]; total: number }> {
-  const conditions: string[] = ['deleted_at IS NULL'];
+  const conditions: string[] = ['p.deleted_at IS NULL', 'u.is_active = TRUE'];
   const values: unknown[] = [];
 
   if (filters.wholesalerId !== undefined) {
     values.push(filters.wholesalerId);
-    conditions.push(`wholesaler_id = $${values.length}`);
+    conditions.push(`p.wholesaler_id = $${values.length}`);
   }
 
   if (filters.search !== undefined && filters.search.length > 0) {
     values.push(`%${filters.search}%`);
-    conditions.push(`(name ILIKE $${values.length} OR sku ILIKE $${values.length})`);
+    conditions.push(`(p.name ILIKE $${values.length} OR p.sku ILIKE $${values.length})`);
+  }
+
+  if (filters.inStock === true) {
+    conditions.push('p.stock_quantity > 0');
+  } else if (filters.inStock === false) {
+    conditions.push('p.stock_quantity = 0');
   }
 
   const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
   const countRes = await db.query<{ total: number }>(
-    `SELECT COUNT(*)::int AS total FROM products ${whereClause}`,
+    `SELECT COUNT(*)::int AS total
+     FROM products p
+     INNER JOIN users u ON u.id = p.wholesaler_id
+     ${whereClause}`,
     values,
   );
   const total = countRes.rows[0]?.total ?? 0;
@@ -167,10 +181,11 @@ export async function listActiveProducts(
   const offsetParam = `$${values.length + 2}`;
 
   const rowsRes = await db.query<ProductRow>(
-    `SELECT id, wholesaler_id, sku, name, description, price, stock_quantity, created_at, updated_at
-     FROM products
+    `SELECT p.id, p.wholesaler_id, u.full_name AS wholesaler_name, p.sku, p.name, p.description, p.price, p.stock_quantity, p.created_at, p.updated_at
+     FROM products p
+     INNER JOIN users u ON u.id = p.wholesaler_id
      ${whereClause}
-     ORDER BY id ASC
+     ORDER BY p.id ASC
      LIMIT ${limitParam} OFFSET ${offsetParam}`,
     listValues,
   );
@@ -260,19 +275,22 @@ export async function updateOwnedProductStock(
 export async function lockProductsByIdsForUpdate(
   productIds: string[],
   client: PoolClient,
-): Promise<Array<Product & { isDeleted: boolean }>> {
+): Promise<Array<Product & { isDeleted: boolean; wholesalerIsActive: boolean }>> {
   const result = await client.query<ProductRow>(
-    `SELECT id, wholesaler_id, sku, name, description, price, stock_quantity, created_at, updated_at, deleted_at
-     FROM products
-     WHERE id = ANY($1::bigint[])
-     ORDER BY id ASC
-     FOR UPDATE`,
+    `SELECT p.id, p.wholesaler_id, u.full_name AS wholesaler_name, u.is_active AS wholesaler_is_active,
+            p.sku, p.name, p.description, p.price, p.stock_quantity, p.created_at, p.updated_at, p.deleted_at
+     FROM products p
+     INNER JOIN users u ON u.id = p.wholesaler_id
+     WHERE p.id = ANY($1::bigint[])
+     ORDER BY p.id ASC
+     FOR UPDATE OF p`,
     [productIds],
   );
 
   return result.rows.map((row) => ({
     ...toProduct(row),
     isDeleted: row.deleted_at !== null,
+    wholesalerIsActive: row.wholesaler_is_active ?? false,
   }));
 }
 

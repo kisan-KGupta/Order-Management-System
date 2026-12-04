@@ -22,30 +22,30 @@
 - [x] Add and execute integration tests for database constraints and health endpoint
 
 ## Phase 3: Authentication, Sessions & Admin User Management (Day 1 — Evening)
-- [ ] Implement Argon2id password hashing and PostgreSQL-backed `sessions` middleware
-- [ ] Implement `POST /api/auth/register` (Customer only), `login`, `logout`, `me`
-- [ ] Implement `requireAuth` and `requireRole` middleware
-- [ ] Implement Admin endpoints (`POST /api/admin/wholesalers`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/status`, `GET /api/admin/audit-logs`)
-- [ ] Write Vitest + Supertest tests for auth flows, privilege escalation prevention, and RBAC
+- [x] Implement Argon2id password hashing and PostgreSQL-backed `sessions` middleware
+- [x] Implement `POST /api/auth/register` (Customer only), `login`, `logout`, `me`
+- [x] Implement `requireAuth` and `requireRole` middleware
+- [x] Implement Admin endpoints (`POST /api/admin/wholesalers`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/status`, `GET /api/admin/audit-logs`)
+- [x] Write Vitest + Supertest tests for auth flows, privilege escalation prevention, and RBAC
 
 ## Phase 4: Products & Inventory Management (Day 2 — Morning)
-- [ ] Implement `products` repository, service, controller, routes, and Zod schemas
-- [ ] Enforce wholesaler ownership on create, update, soft-delete, and stock adjustments
-- [ ] Implement atomic relative stock adjustments (`+/- delta`) with `stock_movements` logging
-- [ ] Write automated tests for product CRUD, soft delete, ownership boundaries, and negative stock prevention
+- [x] Implement `products` repository, service, controller, routes, and Zod schemas
+- [x] Enforce wholesaler ownership on create, update, soft-delete, and stock adjustments
+- [x] Implement atomic relative stock adjustments (`+/- delta`) with `stock_movements` logging
+- [x] Write automated tests for product CRUD, soft delete, ownership boundaries, and negative stock prevention
 
 ## Phase 5: Orders, Transactions & Concurrency Control (Day 2 — Afternoon/Evening)
-- [ ] Implement `POST /api/orders` with single-client transaction, `ORDER BY id FOR UPDATE`, single-wholesaler check, server-side pricing, `idempotency_key`, `stock_movements`, and `order_status_history`
-- [ ] Implement `GET /api/orders`, `GET /api/orders/:id`, and `GET /api/wholesaler/customers` with strict ownership/data minimization
-- [ ] Implement `PATCH /api/orders/:id/status` (state machine) and `POST /api/orders/:id/cancel` (locked, exactly-once stock restoration)
-- [ ] Write comprehensive tests: business logic, BOLA/ownership boundaries, state machine, idempotency, and concurrent ordering (`Promise.all`)
+- [x] Implement `POST /api/orders` with single-client transaction, `ORDER BY id FOR UPDATE`, single-wholesaler check, server-side pricing, `idempotency_key`, `stock_movements`, and `order_status_history`
+- [x] Implement `GET /api/orders`, `GET /api/orders/:id`, and `GET /api/wholesaler/customers` with strict ownership/data minimization
+- [x] Implement `PATCH /api/orders/:id/status` (state machine) and `POST /api/orders/:id/cancel` (locked, exactly-once stock restoration)
+- [x] Write comprehensive tests: business logic, BOLA/ownership boundaries, state machine, idempotency, and concurrent ordering (`Promise.all`)
 
 ## Phase 6: Basic React + Vite Frontend (Day 3 — Morning/Afternoon)
-- [ ] Initialize `frontend/` (React + Vite + TypeScript)
-- [ ] Implement login/register views and session context
-- [ ] Implement basic role-based views (Customer catalog/orders, Wholesaler products/stock/orders/customers, Admin users/orders/audit logs)
+- [x] Initialize `frontend/` (React + Vite + TypeScript)
+- [x] Implement login/register views and session context
+- [x] Implement basic role-based views (Customer catalog/orders, Wholesaler products/stock/orders/customers, Admin users/orders/audit logs)
 
 ## Phase 7: Final Verification & Documentation Sync (Day 3 — Late Afternoon)
-- [ ] Run full Vitest + Supertest suite and TypeScript (`tsc --noEmit`) checks
+- [ ] Run full Vitest + Supertest suite against `inventory_orders_test` and TypeScript (`tsc --noEmit`) checks
 - [ ] Verify `docs/` matches implemented routes, schemas, and test results
 - [ ] Finalize `AI_USAGE.md` and `PROGRESS.md`

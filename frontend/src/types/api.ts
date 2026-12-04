@@ -12,6 +12,7 @@ export interface User {
 export interface Product {
   id: string;
   wholesalerId: string;
+  wholesalerName?: string;
   sku: string;
   name: string;
   description: string;
@@ -60,6 +61,7 @@ export interface Order {
   id: string;
   customerId: string;
   wholesalerId: string;
+  wholesalerName?: string;
   status: OrderStatus;
   totalAmount: string;
   idempotencyKey: string | null;

@@ -1,4 +1,7 @@
 import type { Order, OrderStatusHistoryEntry } from '../types/api.ts';
+import { formatCurrency } from '../utils/currency.ts';
+import { Modal } from './ui/Modal.tsx';
+import { getOrderStatusVariant, StatusBadge } from './ui/StatusBadge.tsx';
 
 interface OrderDetailPanelProps {
   order: Order;
@@ -6,25 +9,44 @@ interface OrderDetailPanelProps {
   onClose: () => void;
 }
 
+const PROGRESS_STEPS = ['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'] as const;
+
 export function OrderDetailPanel({ order, statusHistory, onClose }: OrderDetailPanelProps) {
+  const currentStepIdx = PROGRESS_STEPS.indexOf(order.status as (typeof PROGRESS_STEPS)[number]);
+
   return (
-    <section className="card" aria-label={`Order ${order.id} details`}>
-      <div className="btn-row" style={{ justifyContent: 'space-between' }}>
-        <h3>
-          Order #{order.id} — <span className="badge">{order.status}</span>
-        </h3>
-        <button type="button" className="btn btn-sm" onClick={onClose}>
-          Close
-        </button>
+    <Modal open title={`Order #${order.id} Details`} onClose={onClose} maxWidth={680}>
+      <div className="btn-row" style={{ justifyContent: 'space-between', marginBottom: '0.75rem' }}>
+        <StatusBadge label={order.status} variant={getOrderStatusVariant(order.status)} />
+        <span className="muted">
+          Total: <strong>{formatCurrency(order.totalAmount)}</strong> | Placed:{' '}
+          {new Date(order.createdAt).toLocaleString()}
+        </span>
       </div>
 
-      <p className="muted">
-        Total: <strong>${order.totalAmount}</strong> | Placed:{' '}
-        {new Date(order.createdAt).toLocaleString()}
-        {order.customer ? ` | Customer: ${order.customer.fullName} (${order.customer.email})` : ''}
+      <p className="muted" style={{ marginTop: 0 }}>
+        Wholesaler: <strong>{order.wholesalerName ?? `#${order.wholesalerId}`}</strong>
+        {order.customer
+          ? ` | Customer: ${order.customer.fullName} (${order.customer.email})`
+          : ''}
       </p>
 
-      <h4>Items</h4>
+      <div className="stepper" aria-label="Order progress">
+        {order.status === 'CANCELLED' ? (
+          <span className="step-item cancelled">CANCELLED</span>
+        ) : (
+          PROGRESS_STEPS.map((step, idx) => (
+            <span
+              key={step}
+              className={`step-item ${currentStepIdx >= idx ? 'done' : ''}`}
+            >
+              {idx + 1}. {step}
+            </span>
+          ))
+        )}
+      </div>
+
+      <h3 style={{ fontSize: '0.95rem', marginBottom: '0.5rem' }}>Line Items</h3>
       {order.items && order.items.length > 0 ? (
         <div className="table-wrap">
           <table>
@@ -41,8 +63,8 @@ export function OrderDetailPanel({ order, statusHistory, onClose }: OrderDetailP
                 <tr key={item.id}>
                   <td>#{item.productId}</td>
                   <td>{item.quantity}</td>
-                  <td>${item.unitPrice}</td>
-                  <td>${item.lineTotal}</td>
+                  <td>{formatCurrency(item.unitPrice)}</td>
+                  <td>{formatCurrency(item.lineTotal)}</td>
                 </tr>
               ))}
             </tbody>
@@ -52,7 +74,7 @@ export function OrderDetailPanel({ order, statusHistory, onClose }: OrderDetailP
         <p className="muted">No order items found.</p>
       )}
 
-      <h4 style={{ marginTop: '1rem' }}>Tracking Timeline</h4>
+      <h3 style={{ fontSize: '0.95rem', margin: '1rem 0 0.5rem' }}>Status History</h3>
       {statusHistory.length > 0 ? (
         <ul className="timeline">
           {statusHistory.map((entry) => (
@@ -67,6 +89,6 @@ export function OrderDetailPanel({ order, statusHistory, onClose }: OrderDetailP
       ) : (
         <p className="muted">No status history entries recorded.</p>
       )}
-    </section>
+    </Modal>
   );
 }

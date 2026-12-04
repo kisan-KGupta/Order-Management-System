@@ -14,6 +14,7 @@ interface OrderRow {
   id: string;
   customer_id: string;
   wholesaler_id: string;
+  wholesaler_name?: string;
   status: OrderStatus;
   total_amount: string;
   idempotency_key: string | null;
@@ -47,6 +48,7 @@ function toOrder(row: OrderRow, items?: OrderItem[]): Order {
     id: row.id,
     customerId: row.customer_id,
     wholesalerId: row.wholesaler_id,
+    ...(row.wholesaler_name !== undefined ? { wholesalerName: row.wholesaler_name } : {}),
     status: row.status,
     totalAmount: row.total_amount,
     idempotencyKey: row.idempotency_key,
@@ -186,10 +188,12 @@ export async function findOrderById(
   db: Queryable = pool,
 ): Promise<Order | null> {
   const selectFields = includeCustomerInfo
-    ? `o.id, o.customer_id, o.wholesaler_id, o.status, o.total_amount, o.idempotency_key, o.created_at, o.updated_at,
+    ? `o.id, o.customer_id, o.wholesaler_id, w.full_name AS wholesaler_name, o.status, o.total_amount, o.idempotency_key, o.created_at, o.updated_at,
        u.full_name AS customer_full_name, u.email AS customer_email`
-    : `o.id, o.customer_id, o.wholesaler_id, o.status, o.total_amount, o.idempotency_key, o.created_at, o.updated_at`;
-  const joinClause = includeCustomerInfo ? 'INNER JOIN users u ON u.id = o.customer_id' : '';
+    : `o.id, o.customer_id, o.wholesaler_id, w.full_name AS wholesaler_name, o.status, o.total_amount, o.idempotency_key, o.created_at, o.updated_at`;
+  const joinClause = includeCustomerInfo
+    ? 'INNER JOIN users w ON w.id = o.wholesaler_id INNER JOIN users u ON u.id = o.customer_id'
+    : 'INNER JOIN users w ON w.id = o.wholesaler_id';
 
   const result = await db.query<OrderRow>(
     `SELECT ${selectFields}
@@ -322,10 +326,12 @@ export async function listOrders(
   const offsetParam = `$${values.length + 2}`;
 
   const selectFields = includeCustomerInfo
-    ? `o.id, o.customer_id, o.wholesaler_id, o.status, o.total_amount, o.idempotency_key, o.created_at, o.updated_at,
+    ? `o.id, o.customer_id, o.wholesaler_id, w.full_name AS wholesaler_name, o.status, o.total_amount, o.idempotency_key, o.created_at, o.updated_at,
        u.full_name AS customer_full_name, u.email AS customer_email`
-    : `o.id, o.customer_id, o.wholesaler_id, o.status, o.total_amount, o.idempotency_key, o.created_at, o.updated_at`;
-  const joinClause = includeCustomerInfo ? 'INNER JOIN users u ON u.id = o.customer_id' : '';
+    : `o.id, o.customer_id, o.wholesaler_id, w.full_name AS wholesaler_name, o.status, o.total_amount, o.idempotency_key, o.created_at, o.updated_at`;
+  const joinClause = includeCustomerInfo
+    ? 'INNER JOIN users w ON w.id = o.wholesaler_id INNER JOIN users u ON u.id = o.customer_id'
+    : 'INNER JOIN users w ON w.id = o.wholesaler_id';
 
   const rowsRes = await db.query<OrderRow>(
     `SELECT ${selectFields}

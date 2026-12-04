@@ -115,7 +115,7 @@ export async function placeOrder(
 
     for (const item of normalizedItems) {
       const product = productById.get(item.productId);
-      if (!product || product.isDeleted) {
+      if (!product || product.isDeleted || !product.wholesalerIsActive) {
         throw new NotFoundError(`Product ${item.productId} is not available`);
       }
 

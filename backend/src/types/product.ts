@@ -1,6 +1,7 @@
 export interface Product {
   id: string;
   wholesalerId: string;
+  wholesalerName?: string;
   sku: string;
   name: string;
   description: string;

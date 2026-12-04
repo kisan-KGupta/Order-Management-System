@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { authApi, formatApiError } from '../api/client.ts';
 import type { User } from '../types/api.ts';
+import { AlertBanner } from './ui/AlertBanner.tsx';
 
 interface AuthViewsProps {
   onAuthenticated: (user: User) => void;
+  sessionNotice?: string | null;
 }
 
-export function AuthViews({ onAuthenticated }: AuthViewsProps) {
+export function AuthViews({ onAuthenticated, sessionNotice }: AuthViewsProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -44,7 +46,7 @@ export function AuthViews({ onAuthenticated }: AuthViewsProps) {
         });
         setMode('login');
         setPassword('');
-        setSuccessMessage('Account created. You can now sign in with your credentials.');
+        setSuccessMessage('Account created. Sign in with your credentials.');
       }
     } catch (err) {
       setError(formatApiError(err));
@@ -54,10 +56,14 @@ export function AuthViews({ onAuthenticated }: AuthViewsProps) {
   }
 
   return (
-    <main className="auth-container">
-      <div className="card">
+    <main className="auth-page">
+      <div className="auth-card">
         <h1>Inventory &amp; Order Management</h1>
-        <p className="muted">Sign in to your account or register as a customer.</p>
+        <p className="muted" style={{ marginTop: 0 }}>
+          Sign in to access your workspace or register a customer account.
+        </p>
+
+        {sessionNotice && <AlertBanner type="error" message={sessionNotice} />}
 
         <div className="tabs" role="tablist" aria-label="Authentication mode">
           <button
@@ -80,15 +86,13 @@ export function AuthViews({ onAuthenticated }: AuthViewsProps) {
           </button>
         </div>
 
-        {error && (
-          <div className="alert alert-error" role="alert">
-            {error}
-          </div>
-        )}
+        {error && <AlertBanner type="error" message={error} onDismiss={() => setError(null)} />}
         {successMessage && (
-          <div className="alert alert-success" role="status">
-            {successMessage}
-          </div>
+          <AlertBanner
+            type="success"
+            message={successMessage}
+            onDismiss={() => setSuccessMessage(null)}
+          />
         )}
 
         <form onSubmit={handleSubmit} className="form-stack">

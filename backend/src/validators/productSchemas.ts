@@ -88,6 +88,10 @@ export const listProductsQuerySchema = z
       .regex(/^[1-9]\d*$/, 'wholesalerId must be a positive integer')
       .optional(),
     search: z.string().trim().max(100).optional(),
+    inStock: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(20),
   })

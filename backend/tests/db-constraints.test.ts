@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closePool, pool } from '../src/config/database.js';
-import { runMigrations } from '../src/db/migrate.js';
+import { runTestMigrations } from '../src/db/migrateTest.js';
+import { assertSafeTestDatabase } from '../src/db/testDbGuard.js';
 
 let dbAvailable = false;
 
 beforeAll(async () => {
   try {
-    await runMigrations();
-    await pool.query('SELECT 1');
+    await runTestMigrations();
+    await assertSafeTestDatabase(pool);
     dbAvailable = true;
   } catch {
     dbAvailable = false;

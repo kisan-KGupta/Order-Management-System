@@ -2,15 +2,16 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { closePool, pool } from '../src/config/database.js';
-import { runMigrations } from '../src/db/migrate.js';
+import { runTestMigrations } from '../src/db/migrateTest.js';
+import { assertSafeTestDatabase } from '../src/db/testDbGuard.js';
 import { hashPassword } from '../src/utils/password.js';
 
 let dbAvailable = false;
 
 beforeAll(async () => {
   try {
-    await runMigrations();
-    await pool.query('SELECT 1');
+    await runTestMigrations();
+    await assertSafeTestDatabase(pool);
     dbAvailable = true;
   } catch {
     dbAvailable = false;
@@ -22,6 +23,7 @@ afterAll(async () => {
 });
 
 async function resetTestTables(): Promise<void> {
+  await assertSafeTestDatabase(pool);
   await pool.query('DELETE FROM audit_logs');
   await pool.query('DELETE FROM order_status_history');
   await pool.query('DELETE FROM stock_movements');

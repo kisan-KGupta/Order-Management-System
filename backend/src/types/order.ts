@@ -19,6 +19,7 @@ export interface Order {
   id: string;
   customerId: string;
   wholesalerId: string;
+  wholesalerName?: string;
   status: OrderStatus;
   totalAmount: string;
   idempotencyKey: string | null;

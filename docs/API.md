@@ -5,7 +5,7 @@
 - **Format**: JSON (`Content-Type: application/json`)
 - **Authentication**: HTTP-only session cookie (`sid`) backed by PostgreSQL `sessions` table.
 - **Validation**: All `body`, `params`, and `query` inputs are validated with Zod before controllers run.
-- **Money**: Represented as decimal strings/numbers backed by PostgreSQL `NUMERIC(12, 2)` (`price`, `unitPrice`, `lineTotal`, `totalAmount`).
+- **Money**: Represented as decimal strings backed by PostgreSQL `NUMERIC(12, 2)` in **Nepalese Rupees (NPR)** (`price`, `unitPrice`, `lineTotal`, `totalAmount`, formatted in the UI as `Rs. 1,450.00`). *(Note: earlier planning docs used `$`/USD placeholders; all backend `NUMERIC(12, 2)` columns store currency-agnostic decimal amounts and the application standardizes on NPR.)*
 
 ## 2. Standard Error Contract
 ```json
@@ -59,8 +59,8 @@
 
 ### `GET /api/products`
 - **Auth**: Authenticated (`CUSTOMER`, `WHOLESALER`, `ADMIN`)
-- **Query**: `?wholesalerId=2&search=widget&page=1&limit=20`
-  *(Wholesalers can also filter their own products; soft-deleted products `deleted_at IS NOT NULL` are excluded.)*
+- **Query**: `?wholesalerId=2&search=widget&inStock=true&page=1&limit=20`
+  *(Excludes soft-deleted products `deleted_at IS NOT NULL` and products belonging to disabled wholesalers `u.is_active = FALSE`. Returns `wholesalerName` from `users.full_name`.)*
 - **Response (`200 OK`)**:
   ```json
   {

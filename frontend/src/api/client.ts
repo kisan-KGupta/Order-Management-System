@@ -178,7 +178,13 @@ export const adminApi = {
 
 export const productsApi = {
   async list(
-    filters: { wholesalerId?: string; search?: string; page?: number; limit?: number } = {},
+    filters: {
+      wholesalerId?: string;
+      search?: string;
+      inStock?: boolean;
+      page?: number;
+      limit?: number;
+    } = {},
   ): Promise<{ items: Product[]; page: number; limit: number; total: number }> {
     const q = buildQuery(filters);
     return apiFetch(`/api/products${q}`);

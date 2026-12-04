@@ -14,7 +14,10 @@ const adminEnvSchema = z.object({
 async function provisionAdmin(): Promise<void> {
   const parsed = adminEnvSchema.safeParse(process.env);
   if (!parsed.success) {
-    console.error('Invalid admin provisioning variables:', parsed.error.flatten().fieldErrors);
+    console.error(
+      'Invalid admin provisioning variables:',
+      z.flattenError(parsed.error).fieldErrors,
+    );
     process.exit(1);
   }
 
