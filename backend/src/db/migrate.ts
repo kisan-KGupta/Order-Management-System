@@ -1,14 +1,18 @@
+import '../config/loadEnv.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
-import { env } from '../config/env.js';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const migrationsDir = path.resolve(currentDir, '../../migrations');
 
 export async function runMigrations(connectionString?: string): Promise<string[]> {
-  const connStr = connectionString ?? env.MIGRATION_DATABASE_URL ?? env.DATABASE_URL;
+  const connStr =
+    connectionString ?? process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
+  if (!connStr) {
+    throw new Error('MIGRATION_DATABASE_URL or DATABASE_URL is required to run migrations.');
+  }
   const pool = new Pool({ connectionString: connStr });
   const client = await pool.connect();
 

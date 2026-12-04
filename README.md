@@ -77,4 +77,5 @@ npm run db:test-migrate
 npm test
 ```
 
+> **Verified**: `npm run db:test-setup`, `npm run db:test-migrate`, `npm test` (6/6 test files, 22/22 tests), and `npm audit` (0 vulnerabilities) are verified on Windows PowerShell with PostgreSQL 16.
 > **Important**: Never run `docker compose down -v` unless you intentionally want to destroy all local PostgreSQL data and volumes.

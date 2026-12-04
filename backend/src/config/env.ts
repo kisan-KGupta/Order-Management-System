@@ -1,19 +1,11 @@
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import dotenv from 'dotenv';
+import './loadEnv.js';
 import { z } from 'zod';
 
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const rootEnvPath = path.resolve(currentDir, '../../../.env');
-
-// Load root .env if present; in production/CI environment variables may already be injected.
-dotenv.config({ path: rootEnvPath });
-
-const envSchema = z.object({
+const baseEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   CORS_ORIGIN: z.string().url().default('http://localhost:5173'),
-  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  DATABASE_URL: z.string().min(1).optional(),
   MIGRATION_DATABASE_URL: z.string().min(1).optional(),
   TEST_DATABASE_URL: z.string().min(1).optional(),
   TEST_MIGRATION_DATABASE_URL: z.string().min(1).optional(),
@@ -21,26 +13,39 @@ const envSchema = z.object({
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(10),
 });
 
-export type Env = z.infer<typeof envSchema>;
+export interface Env {
+  NODE_ENV: 'development' | 'test' | 'production';
+  PORT: number;
+  CORS_ORIGIN: string;
+  DATABASE_URL: string;
+  MIGRATION_DATABASE_URL?: string;
+  TEST_DATABASE_URL?: string;
+  TEST_MIGRATION_DATABASE_URL?: string;
+  SESSION_TTL_HOURS: number;
+  LOGIN_RATE_LIMIT_MAX: number;
+}
 
-const parsed = envSchema.safeParse(process.env);
+const parsed = baseEnvSchema.safeParse(process.env);
 
 if (!parsed.success) {
   console.error('Invalid environment configuration:', z.flattenError(parsed.error).fieldErrors);
   process.exit(1);
 }
 
-const resolved = parsed.data;
+const raw = parsed.data;
+let activeDatabaseUrl: string;
 
-if (resolved.NODE_ENV === 'test') {
-  if (!resolved.TEST_DATABASE_URL) {
-    console.error('TEST_DATABASE_URL is required when NODE_ENV=test. Refusing to fall back to DATABASE_URL.');
+if (raw.NODE_ENV === 'test') {
+  if (!raw.TEST_DATABASE_URL) {
+    console.error(
+      'TEST_DATABASE_URL is required when NODE_ENV=test. Refusing to fall back to DATABASE_URL.',
+    );
     process.exit(1);
   }
 
   let parsedTestUrl: URL;
   try {
-    parsedTestUrl = new URL(resolved.TEST_DATABASE_URL);
+    parsedTestUrl = new URL(raw.TEST_DATABASE_URL);
   } catch {
     console.error('TEST_DATABASE_URL is not a valid PostgreSQL connection URL.');
     process.exit(1);
@@ -54,8 +59,16 @@ if (resolved.NODE_ENV === 'test') {
     process.exit(1);
   }
 
-  // Never allow test execution to fall back to the application database.
-  resolved.DATABASE_URL = resolved.TEST_DATABASE_URL;
+  activeDatabaseUrl = raw.TEST_DATABASE_URL;
+} else {
+  if (!raw.DATABASE_URL) {
+    console.error('DATABASE_URL is required in .env when NODE_ENV is not "test".');
+    process.exit(1);
+  }
+  activeDatabaseUrl = raw.DATABASE_URL;
 }
 
-export const env: Env = resolved;
+export const env: Env = {
+  ...raw,
+  DATABASE_URL: activeDatabaseUrl,
+};

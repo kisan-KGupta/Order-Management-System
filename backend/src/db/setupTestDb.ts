@@ -1,19 +1,18 @@
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import dotenv from 'dotenv';
+import '../config/loadEnv.js';
 import { Pool } from 'pg';
 import { EXPECTED_TEST_DATABASE } from './testDbGuard.js';
-
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(currentDir, '../../../.env') });
 
 async function setupTestDatabase(): Promise<void> {
   const adminConnStr = process.env.MIGRATION_DATABASE_URL;
   const testMigrationConnStr = process.env.TEST_MIGRATION_DATABASE_URL;
 
-  if (!adminConnStr || !testMigrationConnStr) {
+  const missing: string[] = [];
+  if (!adminConnStr) missing.push('MIGRATION_DATABASE_URL');
+  if (!testMigrationConnStr) missing.push('TEST_MIGRATION_DATABASE_URL');
+
+  if (missing.length > 0 || !adminConnStr || !testMigrationConnStr) {
     console.error(
-      'MIGRATION_DATABASE_URL and TEST_MIGRATION_DATABASE_URL must both be set in .env.',
+      `Missing required environment variable(s) in root .env: ${missing.join(', ')}.`,
     );
     process.exit(1);
   }
@@ -40,8 +39,10 @@ async function setupTestDatabase(): Promise<void> {
       console.log('Created restricted PostgreSQL role: test_user.');
     }
 
-    // 2. Ensure test_user cannot connect to the application database.
+    // 2. Ensure test_user cannot connect to the application database (including via PUBLIC).
+    await adminPool.query('REVOKE CONNECT ON DATABASE inventory_orders FROM PUBLIC');
     await adminPool.query('REVOKE ALL ON DATABASE inventory_orders FROM test_user');
+    await adminPool.query('GRANT CONNECT ON DATABASE inventory_orders TO app_user');
 
     // 3. Create inventory_orders_test database if missing.
     const dbCheck = await adminPool.query<{ exists: boolean }>(
@@ -84,6 +85,12 @@ async function setupTestDatabase(): Promise<void> {
 }
 
 setupTestDatabase().catch((err) => {
-  console.error('Test database setup failed:', err instanceof Error ? err.message : err);
+  const message =
+    err instanceof AggregateError
+      ? err.errors.map((e) => (e instanceof Error ? e.message : String(e))).join('; ')
+      : err instanceof Error
+        ? err.message
+        : String(err);
+  console.error('Test database setup failed:', message);
   process.exit(1);
 });

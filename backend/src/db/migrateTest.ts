@@ -1,12 +1,9 @@
+import '../config/loadEnv.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import dotenv from 'dotenv';
 import { Pool } from 'pg';
 import { runMigrations } from './migrate.js';
 import { EXPECTED_TEST_DATABASE } from './testDbGuard.js';
-
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(currentDir, '../../../.env') });
 
 export async function runTestMigrations(): Promise<string[]> {
   const testMigrationUrl = process.env.TEST_MIGRATION_DATABASE_URL;
@@ -66,7 +63,13 @@ if (isDirectExecution) {
       process.exit(0);
     })
     .catch((err) => {
-      console.error('Test migration failed:', err instanceof Error ? err.message : err);
+      const message =
+        err instanceof AggregateError
+          ? err.errors.map((e) => (e instanceof Error ? e.message : String(e))).join('; ')
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      console.error('Test migration failed:', message);
       process.exit(1);
     });
 }
