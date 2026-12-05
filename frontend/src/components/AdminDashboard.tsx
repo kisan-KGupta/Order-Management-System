@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { PasswordField } from './ui/PasswordField.tsx';
+import { OrderFilters, type OrderQuery } from './OrderFilters.tsx';
+import { ActivityChart } from './ActivityChart.tsx';
+import { usePage } from './ui/usePage.ts';
+import { AccountPage } from './AccountPage.tsx';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { adminApi, formatApiError, ordersApi } from '../api/client.ts';
 import { formatCurrency } from '../utils/currency.ts';
 import type {
@@ -15,9 +20,10 @@ import { ConfirmDialog } from './ui/ConfirmDialog.tsx';
 import { DataTable, type TableColumn } from './ui/DataTable.tsx';
 import { Modal } from './ui/Modal.tsx';
 import { Pagination } from './ui/Pagination.tsx';
-import { getOrderStatusVariant, StatusBadge } from './ui/StatusBadge.tsx';
+import { getOrderStatusVariant } from '../utils/orderStatus.ts';
+import { StatusBadge } from './ui/StatusBadge.tsx';
 
-type AdminNav = 'overview' | 'users' | 'orders' | 'audit';
+type AdminNav = 'overview' | 'users' | 'orders' | 'audit' | 'wholesalers' | 'account';
 
 interface AdminDashboardProps {
   currentUser: User;
@@ -26,16 +32,19 @@ interface AdminDashboardProps {
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'users', label: 'User Management' },
-  { id: 'orders', label: 'All Orders' },
-  { id: 'audit', label: 'Audit Logs' },
+  { id: 'users', label: 'Users' },
+  { id: 'wholesalers', label: 'Wholesalers' },
+  { id: 'orders', label: 'Orders' },
+  { id: 'audit', label: 'Activity' },
 ];
 
 const PAGE_TITLES: Record<AdminNav, string> = {
-  overview: 'System Overview',
-  users: 'User Management',
-  orders: 'All Orders',
-  audit: 'Audit Logs',
+  account: 'Account settings',
+  overview: 'Overview',
+  users: 'Users',
+  wholesalers: 'Wholesalers',
+  orders: 'Orders',
+  audit: 'Activity',
 };
 
 function sanitizeMetadata(metadata: Record<string, unknown>): string {
@@ -48,8 +57,10 @@ function sanitizeMetadata(metadata: Record<string, unknown>): string {
   return JSON.stringify(safe);
 }
 
+const PAGES = Object.keys(PAGE_TITLES) as AdminNav[];
+
 export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
-  const [activeNav, setActiveNav] = useState<AdminNav>('overview');
+  const [activeNav, setActiveNav] = usePage(PAGES, 'overview');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -66,6 +77,9 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
   const [createWsOpen, setCreateWsOpen] = useState(false);
   const [wsName, setWsName] = useState('');
   const [wsEmail, setWsEmail] = useState('');
+  const [wsConfirm, setWsConfirm] = useState('');
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [sortUsers, setSortUsers] = useState('recent');
   const [wsPassword, setWsPassword] = useState('');
   const [creatingWs, setCreatingWs] = useState(false);
 
@@ -75,6 +89,7 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
 
   // Orders state
   const [orders, setOrders] = useState<Order[]>([]);
+  const [orderQuery, setOrderQuery] = useState<OrderQuery>({});
   const [ordersTotal, setOrdersTotal] = useState(0);
   const [ordersPage, setOrdersPage] = useState(1);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -90,47 +105,67 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
   const [auditLoading, setAuditLoading] = useState(false);
   const [actionFilter, setActionFilter] = useState('');
 
+  const usersSeq = useRef(0);
+  const ordersSeq = useRef(0);
+  const auditSeq = useRef(0);
+
   const loadUsers = useCallback(async () => {
+    const seq = ++usersSeq.current;
     setUsersLoading(true);
     try {
       const data = await adminApi.listUsers();
+      if (seq !== usersSeq.current) return;
       setAllUsers(data);
     } catch (err) {
-      setError(formatApiError(err));
+      if (seq === usersSeq.current) setError(formatApiError(err));
     } finally {
-      setUsersLoading(false);
+      if (seq === usersSeq.current) setUsersLoading(false);
     }
   }, []);
 
-  const loadOrders = useCallback(async (page = ordersPage) => {
-    setOrdersLoading(true);
-    try {
-      const res = await ordersApi.list({ page, limit: 15 });
-      setOrders(res.items);
-      setOrdersTotal(res.total);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setOrdersLoading(false);
-    }
-  }, [ordersPage]);
+  const loadOrders = useCallback(
+    async (page = ordersPage) => {
+      const seq = ++ordersSeq.current;
+      setOrdersLoading(true);
+      try {
+        const res = await ordersApi.list({
+          ...(activeNav === 'orders' ? orderQuery : {}),
+          page,
+          limit: 15,
+        });
+        if (seq !== ordersSeq.current) return;
+        setOrders(res.items);
+        setOrdersTotal(res.total);
+      } catch (err) {
+        if (seq === ordersSeq.current) setError(formatApiError(err));
+      } finally {
+        if (seq === ordersSeq.current) setOrdersLoading(false);
+      }
+    },
+    [ordersPage, orderQuery, activeNav],
+  );
 
-  const loadAuditLogs = useCallback(async (page = auditPage, limit = 20) => {
-    setAuditLoading(true);
-    try {
-      const res = await adminApi.listAuditLogs({
-        ...(actionFilter.trim() ? { action: actionFilter.trim() } : {}),
-        page,
-        limit,
-      });
-      setAuditLogs(res.items);
-      setAuditTotal(res.total);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setAuditLoading(false);
-    }
-  }, [auditPage, actionFilter]);
+  const loadAuditLogs = useCallback(
+    async (page = auditPage, limit = 20) => {
+      const seq = ++auditSeq.current;
+      setAuditLoading(true);
+      try {
+        const res = await adminApi.listAuditLogs({
+          ...(actionFilter.trim() ? { action: actionFilter.trim() } : {}),
+          page,
+          limit,
+        });
+        if (seq !== auditSeq.current) return;
+        setAuditLogs(res.items);
+        setAuditTotal(res.total);
+      } catch (err) {
+        if (seq === auditSeq.current) setError(formatApiError(err));
+      } finally {
+        if (seq === auditSeq.current) setAuditLoading(false);
+      }
+    },
+    [auditPage, actionFilter],
+  );
 
   useEffect(() => {
     setError(null);
@@ -138,11 +173,11 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
       void loadUsers();
       void loadOrders(1);
       void loadAuditLogs(1, 10);
-    } else if (activeNav === 'users') {
+    } else if (activeNav === 'users' || activeNav === 'wholesalers') {
       void loadUsers();
     } else if (activeNav === 'orders') {
       void loadOrders(ordersPage);
-    } else {
+    } else if (activeNav === 'audit') {
       void loadAuditLogs(auditPage, 20);
     }
   }, [activeNav, ordersPage, auditPage, loadUsers, loadOrders, loadAuditLogs]);
@@ -152,6 +187,10 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
     setError(null);
     setNotice(null);
 
+    if (wsConfirm !== wsPassword) {
+      setError('Passwords must match');
+      return;
+    }
     if (wsPassword.length < 12) {
       setError('Wholesaler password must be at least 12 characters.');
       return;
@@ -167,6 +206,7 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
       setWsName('');
       setWsEmail('');
       setWsPassword('');
+      setWsConfirm('');
       setCreateWsOpen(false);
       setNotice(`Wholesaler account created for ${created.email}.`);
       await loadUsers();
@@ -205,7 +245,8 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
   }
 
   const filteredUsers = allUsers.filter((u) => {
-    if (roleFilter && u.role !== roleFilter) return false;
+    if (activeNav === 'wholesalers' && u.role !== 'WHOLESALER') return false;
+    if (activeNav !== 'wholesalers' && roleFilter && u.role !== roleFilter) return false;
     if (activeFilter && String(u.isActive) !== activeFilter) return false;
     if (userSearch.trim()) {
       const q = userSearch.trim().toLowerCase();
@@ -216,15 +257,39 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
     return true;
   });
 
-  const pagedUsers = filteredUsers.slice(
-    (userPage - 1) * userPageLimit,
-    userPage * userPageLimit,
+  filteredUsers.sort((a, b) =>
+    sortUsers === 'name'
+      ? a.fullName.localeCompare(b.fullName)
+      : (b.createdAt ?? '').localeCompare(a.createdAt ?? ''),
   );
+  const pagedUsers = filteredUsers.slice((userPage - 1) * userPageLimit, userPage * userPageLimit);
 
   const userColumns: TableColumn<User>[] = [
-    { key: 'id', header: 'ID', render: (u) => `#${u.id}` },
-    { key: 'name', header: 'Full Name', render: (u) => <strong>{u.fullName}</strong> },
+    {
+      key: 'name',
+      header: 'Full name',
+      render: (u) => (
+        <span className="item-name">
+          <span className="initials">
+            {u.fullName
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((w) => w[0])
+              .join('')}
+          </span>
+          <button className="plain row-link" onClick={() => setSelectedUser(u)}>
+            {u.fullName}
+          </button>
+        </span>
+      ),
+    },
     { key: 'email', header: 'Email', render: (u) => u.email },
+    {
+      key: 'joined',
+      header: 'Joined',
+      render: (u) => (u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'),
+    },
     { key: 'role', header: 'Role', render: (u) => <StatusBadge label={u.role} variant="info" /> },
     {
       key: 'status',
@@ -257,7 +322,7 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
   ];
 
   const orderColumns: TableColumn<Order>[] = [
-    { key: 'id', header: 'Order ID', render: (o) => `#${o.id}` },
+    { key: 'id', header: 'Order', render: (o) => `#${o.id}` },
     {
       key: 'customer',
       header: 'Customer',
@@ -292,14 +357,26 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
   ];
 
   const auditColumns: TableColumn<AuditLogRecord>[] = [
-    { key: 'actor', header: 'Actor', render: (l) => (l.actorUserId ? `#${l.actorUserId}` : 'System') },
-    { key: 'action', header: 'Action', render: (l) => <StatusBadge label={l.action} variant="neutral" /> },
+    {
+      key: 'actor',
+      header: 'Actor',
+      render: (l) => (l.actorUserId ? `#${l.actorUserId}` : 'System'),
+    },
+    {
+      key: 'action',
+      header: 'Action',
+      render: (l) => <StatusBadge label={l.action} variant="neutral" />,
+    },
     {
       key: 'entity',
       header: 'Entity',
       render: (l) => `${l.entityType}${l.entityId ? ` #${l.entityId}` : ''}`,
     },
-    { key: 'timestamp', header: 'Timestamp', render: (l) => new Date(l.createdAt).toLocaleString() },
+    {
+      key: 'timestamp',
+      header: 'Timestamp',
+      render: (l) => new Date(l.createdAt).toLocaleString(),
+    },
     {
       key: 'meta',
       header: 'Metadata',
@@ -317,23 +394,47 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
       user={currentUser}
       navItems={NAV_ITEMS}
       activeNav={activeNav}
-      onNavChange={(id) => setActiveNav(id as AdminNav)}
+      onNavChange={(id) => {
+        setUserPage(1);
+        setActiveNav(id as AdminNav);
+      }}
       pageTitle={PAGE_TITLES[activeNav]}
-      breadcrumb={`Admin / ${PAGE_TITLES[activeNav]}`}
       onLogout={onLogout}
     >
       {error && <AlertBanner type="error" message={error} onDismiss={() => setError(null)} />}
       {notice && <AlertBanner type="success" message={notice} onDismiss={() => setNotice(null)} />}
 
+      {activeNav === 'account' && <AccountPage user={currentUser} onLogout={onLogout} />}
       {activeNav === 'overview' && (
         <>
+          <div className="overview-welcome">
+            <div>
+              <p className="overview-subtitle">
+                Welcome back, {currentUser.fullName}. Oversee platform accounts, wholesaler status,
+                and system audit activity.
+              </p>
+            </div>
+            <div className="btn-row">
+              <button type="button" className="btn btn-sm" onClick={() => setActiveNav('audit')}>
+                Audit logs
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setCreateWsOpen(true)}
+              >
+                + Create wholesaler
+              </button>
+            </div>
+          </div>
+
           <div className="kpi-grid">
             <div className="kpi-card">
-              <div className="kpi-label">Total Users</div>
+              <div className="kpi-label">Users</div>
               <div className="kpi-value">{usersLoading ? '—' : allUsers.length}</div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">Active Wholesalers</div>
+              <div className="kpi-label">Active wholesalers</div>
               <div className="kpi-value">{usersLoading ? '—' : activeWholesalersCount}</div>
             </div>
             <div className="kpi-card">
@@ -341,30 +442,86 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
               <div className="kpi-value">{usersLoading ? '—' : customersCount}</div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">Total Orders</div>
+              <div className="kpi-label">Orders</div>
               <div className="kpi-value">{ordersLoading ? '—' : ordersTotal}</div>
             </div>
           </div>
 
+          <div className="overview-spread">
+            <ActivityChart />
+            <section className="summary-list">
+              <h2>Account distribution</h2>
+              {(['ADMIN', 'WHOLESALER', 'CUSTOMER'] as const).map((role) => (
+                <div key={role}>
+                  <span>{role[0] + role.slice(1).toLowerCase()}</span>
+                  <strong>
+                    {usersLoading ? '—' : allUsers.filter((u) => u.role === role).length}
+                  </strong>
+                </div>
+              ))}
+              <button className="text-button" onClick={() => setCreateWsOpen(true)}>
+                Create wholesaler
+              </button>
+            </section>
+          </div>
           <section className="surface">
             <div className="surface-header">
-              <h2>Recent Activity</h2>
+              <h2>Recent activity</h2>
               <button type="button" className="btn btn-sm" onClick={() => setActiveNav('audit')}>
-                View All Logs
+                View activity
               </button>
             </div>
             <DataTable
-              columns={auditColumns}
-              rows={auditLogs}
+              columns={auditColumns.filter((col) => col.key !== 'meta')}
+              rows={auditLogs.slice(0, 5)}
               rowKey={(l) => l.id}
               loading={auditLoading}
               emptyMessage="No audit events recorded yet."
             />
           </section>
+          <div className="ledger-pair">
+            <section>
+              <div className="section-title">
+                <h2>Recent registrations</h2>
+                <button className="text-button" onClick={() => setActiveNav('users')}>
+                  View users
+                </button>
+              </div>
+              {allUsers
+                .slice()
+                .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
+                .slice(0, 4)
+                .map((u) => (
+                  <div className="ledger-line" key={u.id}>
+                    <button className="plain row-link" onClick={() => setSelectedUser(u)}>
+                      {u.fullName}
+                    </button>
+                    <small>{u.role.toLowerCase()}</small>
+                  </div>
+                ))}
+            </section>
+            <section>
+              <div className="section-title">
+                <h2>Recent orders</h2>
+                <button className="text-button" onClick={() => setActiveNav('orders')}>
+                  View orders
+                </button>
+              </div>
+              {orders.slice(0, 4).map((o) => (
+                <div className="ledger-line" key={o.id}>
+                  <button className="plain row-link" onClick={() => void handleViewOrder(o.id)}>
+                    Order #{o.id}
+                  </button>
+                  <span>{formatCurrency(o.totalAmount)}</span>
+                </div>
+              ))}
+              {!orders.length && <small>No orders yet</small>}
+            </section>
+          </div>
         </>
       )}
 
-      {activeNav === 'users' && (
+      {(activeNav === 'users' || activeNav === 'wholesalers') && (
         <section className="surface">
           <div className="surface-header">
             <div className="btn-row">
@@ -378,19 +535,21 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
                   setUserPage(1);
                 }}
               />
-              <select
-                aria-label="Filter by role"
-                value={roleFilter}
-                onChange={(e) => {
-                  setRoleFilter(e.target.value as '' | UserRole);
-                  setUserPage(1);
-                }}
-              >
-                <option value="">All Roles</option>
-                <option value="ADMIN">ADMIN</option>
-                <option value="WHOLESALER">WHOLESALER</option>
-                <option value="CUSTOMER">CUSTOMER</option>
-              </select>
+              {activeNav !== 'wholesalers' && (
+                <select
+                  aria-label="Filter by role"
+                  value={roleFilter}
+                  onChange={(e) => {
+                    setRoleFilter(e.target.value as '' | UserRole);
+                    setUserPage(1);
+                  }}
+                >
+                  <option value="">All roles</option>
+                  <option value="ADMIN">Admin</option>
+                  <option value="WHOLESALER">Wholesaler</option>
+                  <option value="CUSTOMER">Customer</option>
+                </select>
+              )}
               <select
                 aria-label="Filter by account status"
                 value={activeFilter}
@@ -399,17 +558,24 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
                   setUserPage(1);
                 }}
               >
-                <option value="">All Statuses</option>
+                <option value="">All statuses</option>
                 <option value="true">Active</option>
                 <option value="false">Disabled</option>
               </select>
+              <select
+                aria-label="Sort users"
+                value={sortUsers}
+                onChange={(e) => {
+                  setSortUsers(e.target.value);
+                  setUserPage(1);
+                }}
+              >
+                <option value="recent">Newest first</option>
+                <option value="name">Name A–Z</option>
+              </select>
             </div>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => setCreateWsOpen(true)}
-            >
-              + Create Wholesaler
+            <button type="button" className="btn btn-primary" onClick={() => setCreateWsOpen(true)}>
+              + Create wholesaler
             </button>
           </div>
 
@@ -433,11 +599,24 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
       {activeNav === 'orders' && (
         <section className="surface">
           <div className="surface-header">
-            <h2>Platform Orders</h2>
-            <button type="button" className="btn btn-sm" onClick={() => void loadOrders(ordersPage)}>
+            <span className="muted">
+              {ordersTotal} {ordersTotal === 1 ? 'order' : 'orders'}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void loadOrders(ordersPage)}
+            >
               Refresh
             </button>
           </div>
+          <OrderFilters
+            value={orderQuery}
+            onChange={(next) => {
+              setOrderQuery(next);
+              setOrdersPage(1);
+            }}
+          />
           <DataTable
             columns={orderColumns}
             rows={orders}
@@ -457,7 +636,9 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
       {activeNav === 'audit' && (
         <section className="surface">
           <div className="surface-header">
-            <h2>System Audit Logs</h2>
+            <span className="muted">
+              {auditTotal} {auditTotal === 1 ? 'event' : 'events'}
+            </span>
             <div className="btn-row">
               <input
                 type="text"
@@ -486,23 +667,43 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
             loading={auditLoading}
             emptyMessage="No audit logs found."
           />
-          <Pagination
-            page={auditPage}
-            limit={20}
-            total={auditTotal}
-            onPageChange={setAuditPage}
-          />
+          <Pagination page={auditPage} limit={20} total={auditTotal} onPageChange={setAuditPage} />
         </section>
       )}
 
       <Modal
-        open={createWsOpen}
-        title="Create Wholesaler Account"
-        onClose={() => setCreateWsOpen(false)}
+        open={!!selectedUser}
+        title={selectedUser?.fullName ?? 'User details'}
+        onClose={() => setSelectedUser(null)}
       >
+        {selectedUser && (
+          <dl className="record-details">
+            <dt>Email</dt>
+            <dd>{selectedUser.email}</dd>
+            <dt>Role</dt>
+            <dd>{selectedUser.role.toLowerCase()}</dd>
+            <dt>Account</dt>
+            <dd>{selectedUser.isActive ? 'Active' : 'Disabled'}</dd>
+            <dt>Joined</dt>
+            <dd>
+              {selectedUser.createdAt ? new Date(selectedUser.createdAt).toLocaleDateString() : '—'}
+            </dd>
+          </dl>
+        )}
+      </Modal>
+      <Modal
+        open={createWsOpen}
+        title="Create wholesaler"
+        onClose={() => {
+          setCreateWsOpen(false);
+          setWsPassword('');
+          setWsConfirm('');
+        }}
+      >
+        {error && <AlertBanner type="error" message={error} />}
         <form onSubmit={handleCreateWholesaler} className="form-stack">
           <div className="field">
-            <label htmlFor="ws-name">Full Name</label>
+            <label htmlFor="ws-name">Full name</label>
             <input
               id="ws-name"
               type="text"
@@ -522,23 +723,33 @@ export function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
               onChange={(e) => setWsEmail(e.target.value)}
             />
           </div>
-          <div className="field">
-            <label htmlFor="ws-password">Temporary Password (12+ chars)</label>
-            <input
-              id="ws-password"
-              type="password"
-              required
-              minLength={12}
-              value={wsPassword}
-              onChange={(e) => setWsPassword(e.target.value)}
-            />
-          </div>
+          <PasswordField
+            label="Initial password"
+            value={wsPassword}
+            onChange={setWsPassword}
+            create
+            strength
+          />
+          <PasswordField
+            label="Confirm password"
+            value={wsConfirm}
+            onChange={setWsConfirm}
+            create
+          />
           <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
-            <button type="button" className="btn" onClick={() => setCreateWsOpen(false)}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setCreateWsOpen(false);
+                setWsPassword('');
+                setWsConfirm('');
+              }}
+            >
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={creatingWs}>
-              {creatingWs ? 'Creating...' : 'Create Wholesaler'}
+              {creatingWs ? 'Creating...' : 'Create wholesaler'}
             </button>
           </div>
         </form>

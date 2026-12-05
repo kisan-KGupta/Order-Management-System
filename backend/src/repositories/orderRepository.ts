@@ -25,6 +25,10 @@ interface OrderRow {
 }
 
 interface OrderItemRow {
+  name?: string;
+  sku?: string;
+  image_key?: string | null;
+  cover_image_key?: string | null;
   id: string;
   order_id: string;
   product_id: string;
@@ -75,6 +79,16 @@ function toOrderItem(row: OrderItemRow): OrderItem {
   return {
     id: row.id,
     orderId: row.order_id,
+    ...(row.name
+      ? {
+          name: row.name,
+          sku: row.sku,
+          imageKey: row.image_key,
+          coverImageUrl: row.cover_image_key
+            ? `/api/products/media/${row.cover_image_key}`
+            : null,
+        }
+      : {}),
     productId: row.product_id,
     quantity: Number(row.quantity),
     unitPrice: row.unit_price,
@@ -151,8 +165,9 @@ export async function findOrderItemsByOrderId(
   db: Queryable = pool,
 ): Promise<OrderItem[]> {
   const result = await db.query<OrderItemRow>(
-    `SELECT id, order_id, product_id, quantity, unit_price, line_total
-     FROM order_items
+    `SELECT i.id, i.order_id, i.product_id, i.quantity, i.unit_price, i.line_total, p.name, p.sku, p.image_key,
+            (SELECT pi.storage_key FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order ASC, pi.id ASC LIMIT 1) AS cover_image_key
+     FROM order_items i JOIN products p ON p.id = i.product_id
      WHERE order_id = $1
      ORDER BY product_id ASC`,
     [orderId],
@@ -288,6 +303,7 @@ export async function listOrders(
   filters: {
     customerId?: string;
     wholesalerId?: string;
+    orderId?: string;
     status?: OrderStatus;
     page: number;
     limit: number;
@@ -308,6 +324,10 @@ export async function listOrders(
     conditions.push(`o.wholesaler_id = $${values.length}`);
   }
 
+  if (filters.orderId) {
+    values.push(filters.orderId);
+    conditions.push(`o.id = $${values.length}`);
+  }
   if (filters.status !== undefined) {
     values.push(filters.status);
     conditions.push(`o.status = $${values.length}`);

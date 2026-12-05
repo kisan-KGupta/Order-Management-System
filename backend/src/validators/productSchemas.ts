@@ -20,13 +20,23 @@ export const productIdParamsSchema = z.object({
   id: z.string().regex(/^[1-9]\d*$/, 'Product ID must be a positive integer'),
 });
 
+export const productImageParamsSchema = z.object({
+  id: z.string().regex(/^[1-9]\d*$/, 'Product ID must be a positive integer'),
+  imageId: z.string().regex(/^[1-9]\d*$/, 'Image ID must be a positive integer'),
+});
+
+export const mediaKeyParamsSchema = z.object({
+  storageKey: z
+    .string()
+    .regex(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/,
+      'Invalid image identifier',
+    ),
+});
+
 export const createProductSchema = z
   .object({
-    sku: z
-      .string()
-      .trim()
-      .min(1, 'SKU is required')
-      .max(64, 'SKU must not exceed 64 characters'),
+    sku: z.string().trim().min(1, 'SKU is required').max(64, 'SKU must not exceed 64 characters'),
     name: z
       .string()
       .trim()
@@ -37,6 +47,18 @@ export const createProductSchema = z
       .trim()
       .max(2000, 'Description must not exceed 2000 characters')
       .default(''),
+    category: z
+      .enum([
+        'General',
+        'Accessories',
+        'Audio',
+        'Computers',
+        'Displays',
+        'Networking',
+        'Office',
+        'Storage',
+      ])
+      .optional(),
     price: priceSchema,
     initialStock: z
       .number()
@@ -58,12 +80,27 @@ export const updateProductSchema = z
       .trim()
       .max(2000, 'Description must not exceed 2000 characters')
       .optional(),
+    category: z
+      .enum([
+        'General',
+        'Accessories',
+        'Audio',
+        'Computers',
+        'Displays',
+        'Networking',
+        'Office',
+        'Storage',
+      ])
+      .optional(),
     price: priceSchema.optional(),
   })
   .strict()
   .refine(
     (data) =>
-      data.name !== undefined || data.description !== undefined || data.price !== undefined,
+      data.category !== undefined ||
+      data.name !== undefined ||
+      data.description !== undefined ||
+      data.price !== undefined,
     { message: 'At least one updatable field (name, description, price) must be provided' },
   );
 
@@ -88,6 +125,8 @@ export const listProductsQuerySchema = z
       .regex(/^[1-9]\d*$/, 'wholesalerId must be a positive integer')
       .optional(),
     search: z.string().trim().max(100).optional(),
+    category: z.string().trim().min(1).max(64).optional(),
+    sort: z.enum(['listed', 'price-low', 'price-high', 'name']).optional(),
     inStock: z
       .enum(['true', 'false'])
       .transform((value) => value === 'true')

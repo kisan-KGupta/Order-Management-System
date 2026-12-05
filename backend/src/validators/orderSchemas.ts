@@ -32,6 +32,10 @@ export const idempotencyKeyHeaderSchema = z
 
 export const listOrdersQuerySchema = z
   .object({
+    orderId: z
+      .string()
+      .regex(/^[1-9]\d*$/)
+      .optional(),
     status: z.enum(['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED']).optional(),
     wholesalerId: z
       .string()

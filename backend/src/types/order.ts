@@ -1,6 +1,10 @@
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
 
 export interface OrderItem {
+  name?: string;
+  sku?: string;
+  imageKey?: string | null;
+  coverImageUrl?: string | null;
   id: string;
   orderId: string;
   productId: string;

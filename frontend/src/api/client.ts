@@ -7,6 +7,7 @@ import type {
   OrderStatus,
   OrderStatusHistoryEntry,
   Product,
+  ProductImageRecord,
   StockMovement,
   User,
   UserRole,
@@ -44,7 +45,11 @@ async function apiFetch<T>(
   const method = (options.method ?? 'GET').toUpperCase();
   const headers = new Headers(options.headers);
 
-  if (options.body !== undefined && !headers.has('Content-Type')) {
+  if (
+    options.body !== undefined &&
+    !(options.body instanceof FormData) &&
+    !headers.has('Content-Type')
+  ) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -96,7 +101,36 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
   return str ? `?${str}` : '';
 }
 
+export interface AccountSummary {
+  orders: {
+    count: number;
+    pending: number;
+    confirmed: number;
+    shipped: number;
+    delivered: number;
+    cancelled: number;
+    value: string;
+  };
+  activity: { day: string; count: number }[];
+  stock: { products: number; units: string } | null;
+  recent: { action: string; date: string }[];
+}
 export const authApi = {
+  summary: () => apiFetch<AccountSummary>('/api/auth/summary'),
+  async updateProfile(fullName: string): Promise<User> {
+    const res = await apiFetch<{ user: User }>('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({ fullName }),
+    });
+    return res.user;
+  },
+  async changePassword(currentPassword: string, newPassword: string, confirmation: string) {
+    await apiFetch<void>('/api/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword, confirmation }),
+    });
+    csrfToken = null;
+  },
   async register(input: { email: string; password: string; fullName: string }): Promise<User> {
     const res = await apiFetch<{ user: User }>('/api/auth/register', {
       method: 'POST',
@@ -117,11 +151,8 @@ export const authApi = {
   },
 
   async logout(): Promise<void> {
-    try {
-      await apiFetch<void>('/api/auth/logout', { method: 'POST' });
-    } finally {
-      csrfToken = null;
-    }
+    await apiFetch<void>('/api/auth/logout', { method: 'POST' });
+    csrfToken = null;
   },
 
   async me(): Promise<User | null> {
@@ -177,11 +208,20 @@ export const adminApi = {
 };
 
 export const productsApi = {
+  filters: () =>
+    apiFetch<{ suppliers: Record<string, string>; categories: string[] }>('/api/products/filters'),
+  archived: (page: number) =>
+    apiFetch<{ items: Product[]; total: number }>(
+      '/api/products/archived' + buildQuery({ page, limit: 12 }),
+    ),
+  activate: (id: string) => apiFetch<void>('/api/products/' + id + '/activate', { method: 'POST' }),
   async list(
     filters: {
       wholesalerId?: string;
       search?: string;
       inStock?: boolean;
+      category?: string;
+      sort?: string;
       page?: number;
       limit?: number;
     } = {},
@@ -196,6 +236,7 @@ export const productsApi = {
     description: string;
     price: string;
     initialStock: number;
+    category?: string;
   }): Promise<Product> {
     const res = await apiFetch<{ product: Product }>('/api/products', {
       method: 'POST',
@@ -206,7 +247,7 @@ export const productsApi = {
 
   async update(
     productId: string,
-    input: { name?: string; description?: string; price?: string },
+    input: { name?: string; description?: string; price?: string; category?: string },
   ): Promise<Product> {
     const res = await apiFetch<{ product: Product }>(`/api/products/${productId}`, {
       method: 'PATCH',
@@ -238,6 +279,42 @@ export const productsApi = {
   ): Promise<{ items: StockMovement[]; page: number; limit: number; total: number }> {
     return apiFetch(`/api/products/${productId}/stock-movements${buildQuery({ page, limit })}`);
   },
+
+  async getById(productId: string): Promise<Product> {
+    const res = await apiFetch<{ product: Product }>(`/api/products/${productId}`);
+    return res.product;
+  },
+
+  async uploadImages(productId: string, files: File[]): Promise<ProductImageRecord[]> {
+    const form = new FormData();
+    for (const file of files) {
+      form.append('images', file);
+    }
+    const res = await apiFetch<{ images: ProductImageRecord[] }>(
+      `/api/products/${productId}/images`,
+      {
+        method: 'POST',
+        body: form,
+      },
+    );
+    return res.images;
+  },
+
+  async setCoverImage(productId: string, imageId: string): Promise<ProductImageRecord[]> {
+    const res = await apiFetch<{ images: ProductImageRecord[] }>(
+      `/api/products/${productId}/images/${imageId}/cover`,
+      { method: 'PATCH' },
+    );
+    return res.images;
+  },
+
+  async deleteImage(productId: string, imageId: string): Promise<ProductImageRecord[]> {
+    const res = await apiFetch<{ images: ProductImageRecord[] }>(
+      `/api/products/${productId}/images/${imageId}`,
+      { method: 'DELETE' },
+    );
+    return res.images;
+  },
 };
 
 export const ordersApi = {
@@ -256,7 +333,7 @@ export const ordersApi = {
   },
 
   async list(
-    filters: { status?: OrderStatus; page?: number; limit?: number } = {},
+    filters: { orderId?: string; status?: OrderStatus; page?: number; limit?: number } = {},
   ): Promise<{ items: Order[]; page: number; limit: number; total: number }> {
     const q = buildQuery(filters);
     return apiFetch(`/api/orders${q}`);

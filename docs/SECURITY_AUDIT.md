@@ -201,3 +201,11 @@
 5. **SEC-05** (Integer upper/lower bounds in `productSchemas.ts`) — prevents `500` DB overflow errors.
 6. **SEC-04** (Escape `ILIKE` wildcards in `productRepository.ts`) & **SEC-06** (Periodic expired session cleanup) & **SEC-09** (Audit metadata redaction guard).
 7. **Add the 7 missing security tests** and run `npm test` + `npm audit` on your host terminal.
+
+## Redesign security review
+
+Account editing takes the user ID from the authenticated session. A strict schema permits only the display name. Password changes compare the current Argon2id hash inside a transaction, write the new hash, revoke all sessions and record a metadata-free audit event. A login can create a session only for an active user with the hash it verified. Inactive catalogue reads and reactivation use the current supplier ID. Restoration retains stock and respects the existing unique active-SKU constraint.
+
+The fixture runner calls the database guard, verifies the test role cannot connect to the application database, and binds its API to loopback. Screenshots use generated fixture identities. Product images are local allowlisted filename keys. No upload or email recovery service is configured. The existing masked Admin recovery utility remains available locally.
+
+The earlier SEC findings remain recorded above. Local regression evidence and database access results are in [UI QA](UI_QA_REPORT.md).

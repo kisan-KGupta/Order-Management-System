@@ -5,6 +5,9 @@ import type { Product } from '../types/product.js';
 type Queryable = Pool | PoolClient;
 
 interface ProductRow {
+  category?: string;
+  image_key?: string | null;
+  cover_image_key?: string | null;
   id: string;
   wholesaler_id: string;
   wholesaler_name?: string;
@@ -19,12 +22,45 @@ interface ProductRow {
   deleted_at?: Date | null;
 }
 
+interface ProductImageRow {
+  id: string;
+  product_id: string;
+  storage_key: string;
+  mime_type: string;
+  byte_size: number;
+  width: number;
+  height: number;
+  is_cover: boolean;
+  sort_order: number;
+  created_at: Date;
+}
+
+const COVER_IMAGE_SUBQUERY = `(SELECT pi.storage_key FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_cover DESC, pi.sort_order ASC, pi.id ASC LIMIT 1) AS cover_image_key`;
+
+function toProductImage(row: ProductImageRow) {
+  return {
+    id: row.id,
+    productId: row.product_id,
+    url: `/api/products/media/${row.storage_key}`,
+    mimeType: row.mime_type,
+    byteSize: Number(row.byte_size),
+    width: Number(row.width),
+    height: Number(row.height),
+    isCover: row.is_cover,
+    sortOrder: Number(row.sort_order),
+    createdAt: row.created_at.toISOString(),
+  };
+}
+
 function toProduct(row: ProductRow): Product {
   return {
     id: row.id,
     wholesalerId: row.wholesaler_id,
     ...(row.wholesaler_name !== undefined ? { wholesalerName: row.wholesaler_name } : {}),
     sku: row.sku,
+    category: row.category ?? 'General',
+    imageKey: row.image_key ?? null,
+    coverImageUrl: row.cover_image_key ? `/api/products/media/${row.cover_image_key}` : null,
     name: row.name,
     description: row.description,
     price: row.price,
@@ -42,13 +78,14 @@ export async function createProduct(
     description: string;
     price: string;
     stockQuantity: number;
+    category?: string;
   },
   db: Queryable = pool,
 ): Promise<Product> {
   const result = await db.query<ProductRow>(
-    `INSERT INTO products (wholesaler_id, sku, name, description, price, stock_quantity)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, wholesaler_id, sku, name, description, price, stock_quantity, created_at, updated_at`,
+    `INSERT INTO products (wholesaler_id, sku, name, description, price, stock_quantity, category)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING id, wholesaler_id, category, image_key, sku, name, description, price, stock_quantity, created_at, updated_at`,
     [
       params.wholesalerId,
       params.sku,
@@ -56,6 +93,7 @@ export async function createProduct(
       params.description,
       params.price,
       params.stockQuantity,
+      params.category ?? 'General',
     ],
   );
 
@@ -71,7 +109,7 @@ export async function findActiveProductById(
   db: Queryable = pool,
 ): Promise<Product | null> {
   const result = await db.query<ProductRow>(
-    `SELECT p.id, p.wholesaler_id, u.full_name AS wholesaler_name, p.sku, p.name, p.description, p.price, p.stock_quantity, p.created_at, p.updated_at
+    `SELECT p.id, p.wholesaler_id, u.full_name AS wholesaler_name, p.category, p.image_key, ${COVER_IMAGE_SUBQUERY}, p.sku, p.name, p.description, p.price, p.stock_quantity, p.created_at, p.updated_at
      FROM products p
      INNER JOIN users u ON u.id = p.wholesaler_id
      WHERE p.id = $1 AND p.deleted_at IS NULL AND u.is_active = TRUE`,
@@ -140,12 +178,18 @@ export async function listActiveProducts(
     wholesalerId?: string;
     search?: string;
     inStock?: boolean;
+    category?: string;
+    sort?: string;
+    archived?: boolean;
     page: number;
     limit: number;
   },
   db: Queryable = pool,
 ): Promise<{ items: Product[]; total: number }> {
-  const conditions: string[] = ['p.deleted_at IS NULL', 'u.is_active = TRUE'];
+  const conditions: string[] = [
+    filters.archived ? 'p.deleted_at IS NOT NULL' : 'p.deleted_at IS NULL',
+    'u.is_active = TRUE',
+  ];
   const values: unknown[] = [];
 
   if (filters.wholesalerId !== undefined) {
@@ -158,6 +202,18 @@ export async function listActiveProducts(
     conditions.push(`(p.name ILIKE $${values.length} OR p.sku ILIKE $${values.length})`);
   }
 
+  if (filters.category) {
+    values.push(filters.category);
+    conditions.push(`p.category = $${values.length}`);
+  }
+  const orderBy =
+    filters.sort === 'price-low'
+      ? 'p.price ASC, p.id ASC'
+      : filters.sort === 'price-high'
+        ? 'p.price DESC, p.id ASC'
+        : filters.sort === 'name'
+          ? 'p.name ASC, p.id ASC'
+          : 'p.id ASC';
   if (filters.inStock === true) {
     conditions.push('p.stock_quantity > 0');
   } else if (filters.inStock === false) {
@@ -181,11 +237,11 @@ export async function listActiveProducts(
   const offsetParam = `$${values.length + 2}`;
 
   const rowsRes = await db.query<ProductRow>(
-    `SELECT p.id, p.wholesaler_id, u.full_name AS wholesaler_name, p.sku, p.name, p.description, p.price, p.stock_quantity, p.created_at, p.updated_at
+    `SELECT p.id, p.wholesaler_id, u.full_name AS wholesaler_name, p.category, p.image_key, ${COVER_IMAGE_SUBQUERY}, p.sku, p.name, p.description, p.price, p.stock_quantity, p.created_at, p.updated_at
      FROM products p
      INNER JOIN users u ON u.id = p.wholesaler_id
      ${whereClause}
-     ORDER BY p.id ASC
+     ORDER BY ${orderBy}
      LIMIT ${limitParam} OFFSET ${offsetParam}`,
     listValues,
   );
@@ -202,6 +258,7 @@ export async function updateOwnedProduct(
   updates: {
     name?: string;
     description?: string;
+    category?: string;
     price?: string;
   },
   db: Queryable = pool,
@@ -219,6 +276,10 @@ export async function updateOwnedProduct(
     setClauses.push(`description = $${values.length}`);
   }
 
+  if (updates.category !== undefined) {
+    values.push(updates.category);
+    setClauses.push(`category = $${values.length}`);
+  }
   if (updates.price !== undefined) {
     values.push(updates.price);
     setClauses.push(`price = $${values.length}`);
@@ -230,7 +291,7 @@ export async function updateOwnedProduct(
     `UPDATE products
      SET ${setClauses.join(', ')}
      WHERE id = $1 AND wholesaler_id = $2 AND deleted_at IS NULL
-     RETURNING id, wholesaler_id, sku, name, description, price, stock_quantity, created_at, updated_at`,
+     RETURNING id, wholesaler_id, category, image_key, sku, name, description, price, stock_quantity, created_at, updated_at`,
     values,
   );
 
@@ -264,7 +325,7 @@ export async function updateOwnedProductStock(
     `UPDATE products
      SET stock_quantity = $3, updated_at = NOW()
      WHERE id = $1 AND wholesaler_id = $2 AND deleted_at IS NULL
-     RETURNING id, wholesaler_id, sku, name, description, price, stock_quantity, created_at, updated_at`,
+     RETURNING id, wholesaler_id, category, image_key, sku, name, description, price, stock_quantity, created_at, updated_at`,
     [productId, wholesalerId, newStockQuantity],
   );
 
@@ -278,7 +339,7 @@ export async function lockProductsByIdsForUpdate(
 ): Promise<Array<Product & { isDeleted: boolean; wholesalerIsActive: boolean }>> {
   const result = await client.query<ProductRow>(
     `SELECT p.id, p.wholesaler_id, u.full_name AS wholesaler_name, u.is_active AS wholesaler_is_active,
-            p.sku, p.name, p.description, p.price, p.stock_quantity, p.created_at, p.updated_at, p.deleted_at
+            p.category, p.image_key, p.sku, p.name, p.description, p.price, p.stock_quantity, p.created_at, p.updated_at, p.deleted_at
      FROM products p
      INNER JOIN users u ON u.id = p.wholesaler_id
      WHERE p.id = ANY($1::bigint[])
@@ -303,7 +364,7 @@ export async function deductActiveProductStock(
     `UPDATE products
      SET stock_quantity = stock_quantity - $2, updated_at = NOW()
      WHERE id = $1 AND deleted_at IS NULL AND stock_quantity >= $2
-     RETURNING id, wholesaler_id, sku, name, description, price, stock_quantity, created_at, updated_at`,
+     RETURNING id, wholesaler_id, category, image_key, sku, name, description, price, stock_quantity, created_at, updated_at`,
     [productId, quantity],
   );
 
@@ -320,10 +381,149 @@ export async function restoreProductStock(
     `UPDATE products
      SET stock_quantity = stock_quantity + $2, updated_at = NOW()
      WHERE id = $1
-     RETURNING id, wholesaler_id, sku, name, description, price, stock_quantity, created_at, updated_at`,
+     RETURNING id, wholesaler_id, category, image_key, sku, name, description, price, stock_quantity, created_at, updated_at`,
     [productId, quantity],
   );
 
   const row = result.rows[0];
   return row ? toProduct(row) : null;
+}
+
+export async function catalogueFilters() {
+  const rows = await pool.query<{ id: string; name: string; category: string }>(
+    `SELECT DISTINCT u.id,u.full_name AS name,p.category FROM users u JOIN products p ON u.id=p.wholesaler_id
+     WHERE u.is_active AND p.deleted_at IS NULL ORDER BY name,u.id,p.category`,
+  );
+  return {
+    suppliers: Object.fromEntries(rows.rows.map((r) => [r.id, r.name])),
+    categories: [...new Set(rows.rows.map((r) => r.category))].sort(),
+  };
+}
+
+export async function listProductImages(productId: string, db: Queryable = pool) {
+  const res = await db.query<ProductImageRow>(
+    `SELECT id, product_id, storage_key, mime_type, byte_size, width, height, is_cover, sort_order, created_at
+     FROM product_images
+     WHERE product_id = $1
+     ORDER BY is_cover DESC, sort_order ASC, id ASC`,
+    [productId],
+  );
+  return res.rows.map(toProductImage);
+}
+
+export async function insertProductImages(
+  productId: string,
+  images: Array<{
+    storageKey: string;
+    mimeType: string;
+    byteSize: number;
+    width: number;
+    height: number;
+    isCover: boolean;
+    sortOrder: number;
+  }>,
+  client: PoolClient,
+) {
+  const inserted = [];
+  for (const img of images) {
+    const res = await client.query<ProductImageRow>(
+      `INSERT INTO product_images (product_id, storage_key, mime_type, byte_size, width, height, is_cover, sort_order)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, product_id, storage_key, mime_type, byte_size, width, height, is_cover, sort_order, created_at`,
+      [
+        productId,
+        img.storageKey,
+        img.mimeType,
+        img.byteSize,
+        img.width,
+        img.height,
+        img.isCover,
+        img.sortOrder,
+      ],
+    );
+    if (res.rows[0]) {
+      inserted.push(toProductImage(res.rows[0]));
+    }
+  }
+  return inserted;
+}
+
+export async function setCoverProductImage(
+  productId: string,
+  imageId: string,
+  client: PoolClient,
+): Promise<boolean> {
+  const exists = await client.query<{ id: string }>(
+    `SELECT id FROM product_images WHERE id = $1 AND product_id = $2`,
+    [imageId, productId],
+  );
+  if (exists.rows.length === 0) {
+    return false;
+  }
+  await client.query(`UPDATE product_images SET is_cover = FALSE WHERE product_id = $1`, [
+    productId,
+  ]);
+  await client.query(
+    `UPDATE product_images SET is_cover = TRUE WHERE id = $1 AND product_id = $2`,
+    [imageId, productId],
+  );
+  return true;
+}
+
+export async function deleteProductImage(
+  productId: string,
+  imageId: string,
+  client: PoolClient,
+): Promise<{ storageKey: string; wasCover: boolean } | null> {
+  const deleted = await client.query<{ storage_key: string; is_cover: boolean }>(
+    `DELETE FROM product_images
+     WHERE id = $1 AND product_id = $2
+     RETURNING storage_key, is_cover`,
+    [imageId, productId],
+  );
+  const row = deleted.rows[0];
+  if (!row) {
+    return null;
+  }
+  if (row.is_cover) {
+    await client.query(
+      `UPDATE product_images
+       SET is_cover = TRUE
+       WHERE id = (
+         SELECT id FROM product_images
+         WHERE product_id = $1
+         ORDER BY sort_order ASC, id ASC
+         LIMIT 1
+       )`,
+      [productId],
+    );
+  }
+  return { storageKey: row.storage_key, wasCover: row.is_cover };
+}
+
+export async function findMediaAccessByStorageKey(
+  storageKey: string,
+  db: Queryable = pool,
+): Promise<{ wholesalerId: string; isDeleted: boolean; wholesalerIsActive: boolean } | null> {
+  const res = await db.query<{
+    wholesaler_id: string;
+    deleted_at: Date | null;
+    is_active: boolean;
+  }>(
+    `SELECT p.wholesaler_id, p.deleted_at, u.is_active
+     FROM product_images pi
+     INNER JOIN products p ON p.id = pi.product_id
+     INNER JOIN users u ON u.id = p.wholesaler_id
+     WHERE pi.storage_key = $1`,
+    [storageKey],
+  );
+  const row = res.rows[0];
+  if (!row) {
+    return null;
+  }
+  return {
+    wholesalerId: row.wholesaler_id,
+    isDeleted: row.deleted_at !== null,
+    wholesalerIsActive: row.is_active,
+  };
 }

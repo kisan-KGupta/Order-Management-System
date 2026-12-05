@@ -10,12 +10,7 @@ import type {
   OrderStatus,
   OrderStatusHistoryEntry,
 } from '../types/order.js';
-import {
-  BadRequestError,
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-} from '../utils/errors.js';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors.js';
 import { formatCentsToMoney, parseMoneyToCents } from '../utils/money.js';
 import type {
   CreateOrderInput,
@@ -60,11 +55,18 @@ function isEquivalentPayload(existing: Order, incoming: NormalizedOrderItem[]): 
 
   return existingItems.every((item, idx) => {
     const target = incoming[idx];
-    return target !== undefined && item.productId === target.productId && item.quantity === target.quantity;
+    return (
+      target !== undefined &&
+      item.productId === target.productId &&
+      item.quantity === target.quantity
+    );
   });
 }
 
-function isPgErrorWithCode(err: unknown, code: string): err is { code: string; constraint?: string } {
+function isPgErrorWithCode(
+  err: unknown,
+  code: string,
+): err is { code: string; constraint?: string } {
   return typeof err === 'object' && err !== null && (err as { code?: string }).code === code;
 }
 
@@ -252,10 +254,12 @@ export async function listOrders(
   const filters: {
     customerId?: string;
     wholesalerId?: string;
+    orderId?: string;
     status?: OrderStatus;
     page: number;
     limit: number;
   } = {
+    orderId: query.orderId,
     status: query.status,
     page: query.page,
     limit: query.limit,

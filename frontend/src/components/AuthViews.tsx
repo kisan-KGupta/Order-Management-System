@@ -1,6 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { authApi, formatApiError } from '../api/client.ts';
 import type { User } from '../types/api.ts';
+import { AuthShowcase } from './AuthShowcase.tsx';
+import { Brand } from './ui/Brand.tsx';
+import { PasswordField } from './ui/PasswordField.tsx';
 import { AlertBanner } from './ui/AlertBanner.tsx';
 
 interface AuthViewsProps {
@@ -10,6 +13,7 @@ interface AuthViewsProps {
 
 export function AuthViews({ onAuthenticated, sessionNotice }: AuthViewsProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [confirmation, setConfirmation] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -17,7 +21,12 @@ export function AuthViews({ onAuthenticated, sessionNotice }: AuthViewsProps) {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    document.title = (mode === 'login' ? 'Sign in' : 'Create an account') + ' · IOMS';
+  }, [mode]);
   function switchMode(nextMode: 'login' | 'register') {
+    setPassword('');
+    setConfirmation('');
     setMode(nextMode);
     setError(null);
     setSuccessMessage(null);
@@ -33,6 +42,11 @@ export function AuthViews({ onAuthenticated, sessionNotice }: AuthViewsProps) {
       return;
     }
 
+    if (mode === 'register' && confirmation !== password) {
+      setError('Passwords must match');
+      return;
+    }
+    if (loading) return;
     setLoading(true);
     try {
       if (mode === 'login') {
@@ -57,100 +71,94 @@ export function AuthViews({ onAuthenticated, sessionNotice }: AuthViewsProps) {
 
   return (
     <main className="auth-page">
-      <div className="auth-card">
-        <h1>Inventory &amp; Order Management</h1>
-        <p className="muted" style={{ marginTop: 0 }}>
-          Sign in to access your workspace or register a customer account.
-        </p>
-
-        {sessionNotice && <AlertBanner type="error" message={sessionNotice} />}
-
-        <div className="tabs" role="tablist" aria-label="Authentication mode">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'login'}
-            className={`tab-btn ${mode === 'login' ? 'active' : ''}`}
-            onClick={() => switchMode('login')}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'register'}
-            className={`tab-btn ${mode === 'register' ? 'active' : ''}`}
-            onClick={() => switchMode('register')}
-          >
-            Customer Registration
-          </button>
+      <AuthShowcase />
+      <div className="auth-side">
+        <div className="auth-brand">
+          <Brand />
+          <span>Inventory &amp; orders</span>
         </div>
-
-        {error && <AlertBanner type="error" message={error} onDismiss={() => setError(null)} />}
-        {successMessage && (
-          <AlertBanner
-            type="success"
-            message={successMessage}
-            onDismiss={() => setSuccessMessage(null)}
-          />
-        )}
-
-        <form onSubmit={handleSubmit} className="form-stack">
-          {mode === 'register' && (
-            <div className="field">
-              <label htmlFor="auth-full-name">Full Name</label>
-              <input
-                id="auth-full-name"
-                type="text"
-                required
-                minLength={2}
-                maxLength={120}
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                autoComplete="name"
-              />
-            </div>
+        <div className="auth-card">
+          <h1>{mode === 'login' ? 'Sign in' : 'Create an account'}</h1>
+          <p className="auth-intro">
+            {mode === 'login'
+              ? 'Sign in to manage stock, supplier dispatches, and orders.'
+              : 'Create a customer account to browse the wholesale catalogue and track orders.'}
+          </p>
+          {sessionNotice && <AlertBanner type="info" message={sessionNotice} />}
+          {error && <AlertBanner type="error" message={error} onDismiss={() => setError(null)} />}
+          {successMessage && (
+            <AlertBanner
+              type="success"
+              message={successMessage}
+              onDismiss={() => setSuccessMessage(null)}
+            />
           )}
 
-          <div className="field">
-            <label htmlFor="auth-email">Email</label>
-            <input
-              id="auth-email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-            />
-          </div>
+          <form onSubmit={handleSubmit} className="form-stack">
+            {mode === 'register' && (
+              <div className="field">
+                <label htmlFor="auth-full-name">Full name</label>
+                <input
+                  id="auth-full-name"
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  autoComplete="name"
+                />
+              </div>
+            )}
 
-          <div className="field">
-            <label htmlFor="auth-password">Password</label>
-            <input
-              id="auth-password"
-              type="password"
-              required
-              minLength={mode === 'register' ? 12 : 1}
-              maxLength={128}
+            <div className="field">
+              <label htmlFor="auth-email">Email</label>
+              <input
+                id="auth-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+              />
+            </div>
+
+            <PasswordField
+              label="Password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              onChange={setPassword}
+              create={mode === 'register'}
+              strength={mode === 'register'}
             />
             {mode === 'register' && (
-              <span className="muted">Minimum 12 characters required.</span>
+              <PasswordField
+                label="Confirm password"
+                value={confirmation}
+                onChange={setConfirmation}
+                create
+              />
             )}
-          </div>
-
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading
-              ? mode === 'login'
-                ? 'Signing in...'
-                : 'Creating account...'
-              : mode === 'login'
-                ? 'Sign In'
-                : 'Create Customer Account'}
-          </button>
-        </form>
+            <button type="submit" className="btn btn-primary" disabled={loading}>
+              {loading
+                ? mode === 'login'
+                  ? 'Signing in...'
+                  : 'Creating account...'
+                : mode === 'login'
+                  ? 'Sign in'
+                  : 'Create account'}
+            </button>
+          </form>
+          <p className="switch-auth">
+            {mode === 'login' ? 'New customer?' : 'Already registered?'}{' '}
+            <button
+              className="text-button"
+              disabled={loading}
+              onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
+            >
+              {mode === 'login' ? 'Create an account' : 'Sign in'}
+            </button>
+          </p>
+        </div>
       </div>
     </main>
   );

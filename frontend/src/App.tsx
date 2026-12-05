@@ -1,9 +1,20 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { authApi, setOnUnauthorized } from './api/client.ts';
-import { AdminDashboard } from './components/AdminDashboard.tsx';
+import { AccountContext } from './components/AccountContext.ts';
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard.tsx').then((module) => ({ default: module.AdminDashboard })),
+);
 import { AuthViews } from './components/AuthViews.tsx';
-import { CustomerDashboard } from './components/CustomerDashboard.tsx';
-import { WholesalerDashboard } from './components/WholesalerDashboard.tsx';
+const CustomerDashboard = lazy(() =>
+  import('./components/CustomerDashboard.tsx').then((module) => ({
+    default: module.CustomerDashboard,
+  })),
+);
+const WholesalerDashboard = lazy(() =>
+  import('./components/WholesalerDashboard.tsx').then((module) => ({
+    default: module.WholesalerDashboard,
+  })),
+);
 import type { User } from './types/api.ts';
 
 export default function App() {
@@ -23,6 +34,7 @@ export default function App() {
         setUser(currentUser);
       })
       .catch(() => {
+        setSessionNotice('The server could not be reached. Try signing in again.');
         setUser(null);
       })
       .finally(() => {
@@ -37,10 +49,13 @@ export default function App() {
   async function handleLogout() {
     try {
       await authApi.logout();
-    } finally {
-      setUser(null);
-      setSessionNotice(null);
+    } catch {
+      setSessionNotice('Sign out failed. Please try again.');
+      return;
     }
+    window.history.replaceState(null, '', window.location.pathname);
+    setUser(null);
+    setSessionNotice(null);
   }
 
   if (checkingSession) {
@@ -67,13 +82,33 @@ export default function App() {
     );
   }
 
-  if (user.role === 'ADMIN') {
-    return <AdminDashboard currentUser={user} onLogout={() => void handleLogout()} />;
-  }
-
-  if (user.role === 'WHOLESALER') {
-    return <WholesalerDashboard currentUser={user} onLogout={() => void handleLogout()} />;
-  }
-
-  return <CustomerDashboard currentUser={user} onLogout={() => void handleLogout()} />;
+  const Dashboard =
+    user.role === 'ADMIN'
+      ? AdminDashboard
+      : user.role === 'WHOLESALER'
+        ? WholesalerDashboard
+        : CustomerDashboard;
+  return (
+    <AccountContext.Provider
+      value={{
+        updated: setUser,
+        passwordChanged: () => {
+          window.history.replaceState(null, '', window.location.pathname);
+          setUser(null);
+          setSessionNotice('Password changed. Sign in again.');
+        },
+      }}
+    >
+      {sessionNotice && <p role="alert">{sessionNotice}</p>}
+      <Suspense
+        fallback={
+          <p className="state-box" role="status">
+            Loading workspace…
+          </p>
+        }
+      >
+        <Dashboard currentUser={user} onLogout={() => void handleLogout()} />
+      </Suspense>
+    </AccountContext.Provider>
+  );
 }

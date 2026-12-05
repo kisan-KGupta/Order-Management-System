@@ -27,6 +27,7 @@ export function DataTable<T>({
   if (loading) {
     return (
       <div className="state-box" role="status">
+        <span className="loading-line" />
         {loadingMessage}
       </div>
     );
@@ -42,7 +43,16 @@ export function DataTable<T>({
         <thead>
           <tr>
             {columns.map((col) => (
-              <th key={col.key} style={{ textAlign: col.align ?? 'left' }}>
+              <th
+                key={col.key}
+                style={{
+                  textAlign:
+                    col.align ??
+                    (['total', 'price', 'qty', 'balance', 'delta'].includes(col.key)
+                      ? 'right'
+                      : 'left'),
+                }}
+              >
                 {col.header}
               </th>
             ))}
@@ -52,7 +62,17 @@ export function DataTable<T>({
           {rows.map((row) => (
             <tr key={rowKey(row)}>
               {columns.map((col) => (
-                <td key={col.key} style={{ textAlign: col.align ?? 'left' }}>
+                <td
+                  data-label={col.header}
+                  key={col.key}
+                  style={{
+                    textAlign:
+                      col.align ??
+                      (['total', 'price', 'qty', 'balance', 'delta'].includes(col.key)
+                        ? 'right'
+                        : 'left'),
+                  }}
+                >
                   {col.render(row)}
                 </td>
               ))}

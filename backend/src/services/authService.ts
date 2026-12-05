@@ -61,6 +61,7 @@ export async function login(input: {
   await sessionRepository.createSession({
     sid,
     userId: userRecord.id,
+    verifiedHash: userRecord.passwordHash,
     csrfToken,
     expiresAt,
   });

@@ -1,0 +1,1 @@
+ALTER TABLE products ADD COLUMN category VARCHAR(64) NOT NULL DEFAULT 'General', ADD COLUMN image_key VARCHAR(64);

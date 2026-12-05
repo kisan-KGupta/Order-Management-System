@@ -9,7 +9,24 @@ export interface User {
   createdAt?: string;
 }
 
+export interface ProductImageRecord {
+  id: string;
+  productId: string;
+  url: string;
+  mimeType: string;
+  byteSize: number;
+  width: number;
+  height: number;
+  isCover: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
 export interface Product {
+  category?: string;
+  imageKey?: string | null;
+  coverImageUrl?: string | null;
+  images?: ProductImageRecord[];
   id: string;
   wholesalerId: string;
   wholesalerName?: string;
@@ -22,11 +39,7 @@ export interface Product {
   updatedAt: string;
 }
 
-export type StockMovementType =
-  | 'INITIAL'
-  | 'ADJUSTMENT'
-  | 'ORDER_DEDUCTION'
-  | 'ORDER_CANCELLATION';
+export type StockMovementType = 'INITIAL' | 'ADJUSTMENT' | 'ORDER_DEDUCTION' | 'ORDER_CANCELLATION';
 
 export interface StockMovement {
   id: string;
@@ -43,6 +56,10 @@ export interface StockMovement {
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
 
 export interface OrderItem {
+  name?: string;
+  sku?: string;
+  imageKey?: string | null;
+  coverImageUrl?: string | null;
   id: string;
   orderId: string;
   productId: string;

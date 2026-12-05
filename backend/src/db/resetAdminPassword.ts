@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import readline from 'node:readline';
 import { z } from 'zod';
 import { closePool, pool } from '../config/database.js';
@@ -106,6 +108,13 @@ async function resetAdminPassword(): Promise<void> {
     throw new Error('Passwords do not match.');
   }
 
+  await resetVerifiedAdmin(email, newPassword);
+}
+
+export async function resetVerifiedAdmin(address: string, password: string) {
+  const email = emailSchema.parse(address);
+  const newPassword = passwordSchema.parse(password);
+  if (env.NODE_ENV === 'test') throw new Error('Admin recovery requires the application database');
   const client = await pool.connect();
   try {
     const dbCheck = await client.query<{ db_name: string }>('SELECT current_database() AS db_name');
@@ -165,19 +174,23 @@ async function resetAdminPassword(): Promise<void> {
     );
 
     await client.query('COMMIT');
-    console.log(
-      `Admin password reset and verified for ${adminUser.email} (id: ${adminUser.id}). Existing sessions revoked.`,
-    );
+    console.log('Admin password verified and previous sessions revoked.');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();
-    await closePool();
   }
 }
 
-resetAdminPassword().catch((err) => {
-  console.error('Admin password reset failed:', err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  resetAdminPassword()
+    .catch((err) => {
+      console.error(
+        'Admin password reset failed:',
+        err instanceof Error ? err.message : 'Unknown error',
+      );
+      process.exitCode = 1;
+    })
+    .finally(closePool);
+}

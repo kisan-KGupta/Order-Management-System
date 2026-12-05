@@ -1,10 +1,7 @@
+import * as accountService from '../services/accountService.js';
 import type { NextFunction, Request, Response } from 'express';
 import * as authService from '../services/authService.js';
-import {
-  clearSessionCookie,
-  SESSION_COOKIE_NAME,
-  setSessionCookie,
-} from '../utils/cookies.js';
+import { clearSessionCookie, SESSION_COOKIE_NAME, setSessionCookie } from '../utils/cookies.js';
 import type { LoginInput, RegisterInput } from '../validators/authSchemas.js';
 
 export async function register(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -57,4 +54,33 @@ export function me(req: Request, res: Response): void {
     user: req.user,
     csrfToken: req.session?.csrfToken,
   });
+}
+export async function profile(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.json({ user: await accountService.updateProfile(req.user!.id, req.body.fullName) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function password(req: Request, res: Response, next: NextFunction) {
+  try {
+    await accountService.changePassword(
+      req.user!.id,
+      req.body.currentPassword,
+      req.body.newPassword,
+    );
+    clearSessionCookie(res);
+    res.sendStatus(204);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function summary(req: Request, res: Response, next: NextFunction) {
+  try {
+    res.json(await accountService.accountSummary(req.user!));
+  } catch (error) {
+    next(error);
+  }
 }

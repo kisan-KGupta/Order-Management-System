@@ -1,7 +1,7 @@
 # Technical Interview & Architecture Guide
 
 - **System**: Inventory & Order Management System (`backend/`, `frontend/`, `docker/`)
-- **Verified Status**: 6/6 test files (22/22 tests) passing against isolated `inventory_orders_test` (`app_db=false`, `test_db=true`); `npm audit` & `npm audit --omit=dev` both report `0` vulnerabilities.
+- **Pre-redesign verified status**: 6/6 test files (22/22 tests) passing against isolated `inventory_orders_test` (`app_db=false`, `test_db=true`); `npm audit` & `npm audit --omit=dev` both report `0` vulnerabilities.
 
 ---
 
@@ -146,7 +146,7 @@ erDiagram
 ## G. Frontend Architecture
 
 - **API Client ([client.ts](file:///d:/Inventory_&_Orders_Management_System/frontend/src/api/client.ts))**: Sends cookies (`credentials: 'include'`), attaches `X-CSRF-Token` on mutations, clears state on `401`.
-- **Shared UI (`frontend/src/components/ui/`)**: `AppShell` (dark navy sidebar, mobile drawer, header), `DataTable`, `StatusBadge`, `Modal`, `ConfirmDialog`, `AlertBanner`, `Pagination`.
+- **Shared UI (`frontend/src/components/ui/`)**: `AppShell` (graphite rail, horizontal workspace navigation, mobile dialog drawer), `DataTable`, `StatusBadge`, `Modal`, `ConfirmDialog`, `AlertBanner`, `Pagination`.
 - **Currency ([currency.ts](file:///d:/Inventory_&_Orders_Management_System/frontend/src/utils/currency.ts))**: `formatCurrency` displays `Rs. 1,450.00` / `Rs. 16,500.00`.
 - **Cart**: Preserves internal `idempotencyKey` across retries (hidden from UI), prompts `ConfirmDialog` before switching wholesalers, and refreshes catalogue on `409` stock conflicts.
 
@@ -192,3 +192,9 @@ erDiagram
 3. **Wholesaler Flow (1 min)**: Sign in as `ramesh.electronics@dev.local` → Products & Inventory (`Rs.` NPR prices, stock adjustment + movement ledger).
 4. **Customer Flow (1.5 min)**: Register/sign in as Customer → Browse Products (wholesaler names, search/filter) → Add to Cart → Place Order → Track visual timeline.
 5. **Automated Concurrency Tests (0.5 min)**: Show `orders.integration.test.ts` + `testDbGuard.ts` (`inventory_orders_test` isolation).
+
+## Redesign demonstration
+
+Sign in as a customer, open a product, change quantity, review the cart and place one supplier order. In the supplier workspace, inspect that order and confirm the next status. The detail view keeps price snapshots and a chronological history. As Admin, create a wholesaler and inspect its account status. Finish with a password change and demonstrate that the previous session no longer authenticates.
+
+The UI loads role dashboards on demand. Dashboard charts query seven days of persisted orders with role ownership in SQL. Native dialogs supply modal focus behavior. The catalogue filters and sorts before pagination. See [the QA record](UI_QA_REPORT.md) for actual checks.

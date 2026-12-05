@@ -22,7 +22,14 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   return (
-    <Modal open={open} title={title} onClose={onCancel} maxWidth={440}>
+    <Modal
+      open={open}
+      title={title}
+      onClose={() => {
+        if (!busy) onCancel();
+      }}
+      maxWidth={440}
+    >
       <p style={{ marginTop: 0 }}>{message}</p>
       <div className="btn-row" style={{ justifyContent: 'flex-end', marginTop: '1.25rem' }}>
         <button type="button" className="btn" disabled={busy} onClick={onCancel}>

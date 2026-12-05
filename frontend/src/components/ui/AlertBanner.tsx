@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 interface AlertBannerProps {
   type: 'error' | 'success' | 'info';
   message: string;
@@ -5,6 +6,15 @@ interface AlertBannerProps {
 }
 
 export function AlertBanner({ type, message, onDismiss }: AlertBannerProps) {
+  const dismiss = useRef(onDismiss);
+  useEffect(() => {
+    dismiss.current = onDismiss;
+  }, [onDismiss]);
+  useEffect(() => {
+    if (type !== 'success') return;
+    const timeout = window.setTimeout(() => dismiss.current?.(), 7000);
+    return () => window.clearTimeout(timeout);
+  }, [type, message]);
   return (
     <div
       className={`alert alert-${type}`}

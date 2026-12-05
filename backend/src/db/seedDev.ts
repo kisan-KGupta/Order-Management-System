@@ -1,3 +1,4 @@
+import { DEMO_WHOLESALERS, demoMedia } from './demoCatalogue.js';
 import { z } from 'zod';
 import { closePool, pool } from '../config/database.js';
 import { env } from '../config/env.js';
@@ -13,123 +14,6 @@ if (env.NODE_ENV !== 'development') {
 const seedEnvSchema = z.object({
   DEV_SEED_PASSWORD: z.string().min(12, 'DEV_SEED_PASSWORD must be at least 12 characters'),
 });
-
-interface DemoWholesalerSeed {
-  email: string;
-  fullName: string;
-  products: Array<{
-    sku: string;
-    name: string;
-    description: string;
-    price: string;
-    stock: number;
-  }>;
-}
-
-const DEMO_WHOLESALERS: DemoWholesalerSeed[] = [
-  {
-    email: 'ramesh.electronics@dev.local',
-    fullName: 'Ramesh Electronics',
-    products: [
-      {
-        sku: 'KB-001',
-        name: 'Wireless Keyboard',
-        description: 'Compact 2.4GHz wireless office keyboard',
-        price: '1450.00',
-        stock: 45,
-      },
-      {
-        sku: 'MS-001',
-        name: 'Wireless Mouse',
-        description: 'Ergonomic optical wireless mouse',
-        price: '850.00',
-        stock: 80,
-      },
-      {
-        sku: 'CB-001',
-        name: 'HDMI Cable',
-        description: '2m high-speed braided HDMI cable',
-        price: '650.00',
-        stock: 100,
-      },
-      {
-        sku: 'MK-001',
-        name: 'Mechanical Keyboard',
-        description: 'Tactile mechanical keyboard with aluminum top plate',
-        price: '3500.00',
-        stock: 20,
-      },
-    ],
-  },
-  {
-    email: 'everest.it@dev.local',
-    fullName: 'Everest IT Supplies',
-    products: [
-      {
-        sku: 'MN-001',
-        name: 'LED Monitor',
-        description: '24-inch Full HD IPS office LED monitor',
-        price: '16500.00',
-        stock: 12,
-      },
-      {
-        sku: 'HB-001',
-        name: 'USB-C Hub',
-        description: '6-in-1 USB-C multiport hub with HDMI and USB 3.0',
-        price: '2250.00',
-        stock: 35,
-      },
-      {
-        sku: 'WC-001',
-        name: 'Webcam',
-        description: '1080p HD autofocus USB webcam with dual mic',
-        price: '3200.00',
-        stock: 18,
-      },
-      {
-        sku: 'RT-001',
-        name: 'Wi-Fi Router',
-        description: 'Dual-band AC1200 wireless router',
-        price: '2800.00',
-        stock: 25,
-      },
-    ],
-  },
-  {
-    email: 'lumbini.traders@dev.local',
-    fullName: 'Lumbini Computer Traders',
-    products: [
-      {
-        sku: 'LS-001',
-        name: 'Laptop Stand',
-        description: 'Adjustable ventilated aluminum laptop stand',
-        price: '1800.00',
-        stock: 24,
-      },
-      {
-        sku: 'SSD-001',
-        name: 'External SSD',
-        description: '500GB USB 3.2 portable solid-state drive',
-        price: '6500.00',
-        stock: 5,
-      },
-      {
-        sku: 'LB-001',
-        name: 'Laptop Bag',
-        description: 'Water-resistant 15.6-inch padded laptop backpack',
-        price: '1250.00',
-        stock: 40,
-      },
-      {
-        sku: 'USB-001',
-        name: 'USB Flash Drive',
-        description: '64GB USB 3.0 metal flash drive',
-        price: '950.00',
-        stock: 60,
-      },
-    ],
-  },
-];
 
 async function seedDevData(): Promise<void> {
   const parsed = seedEnvSchema.safeParse(process.env);
@@ -150,6 +34,7 @@ async function seedDevData(): Promise<void> {
     }
 
     await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('ioms-demo-catalogue'))");
 
     await client.query(
       `INSERT INTO users (email, password_hash, full_name, role, is_active)
@@ -162,7 +47,7 @@ async function seedDevData(): Promise<void> {
 
     for (const wholesaler of DEMO_WHOLESALERS) {
       const existingWs = await client.query<{ id: string }>(
-        'SELECT id FROM users WHERE email = $1',
+        "SELECT id FROM users WHERE email = $1 AND role = 'WHOLESALER'",
         [wholesaler.email],
       );
 
@@ -182,22 +67,36 @@ async function seedDevData(): Promise<void> {
       }
 
       for (const item of wholesaler.products) {
+        const media = demoMedia[item.sku.split('-')[0]!]!;
         const existingProduct = await client.query<{ id: string }>(
           `SELECT id FROM products
-           WHERE wholesaler_id = $1 AND sku = $2 AND deleted_at IS NULL`,
+           WHERE wholesaler_id = $1 AND sku = $2`,
           [wholesalerId, item.sku],
         );
 
         // Preserve existing products and manually adjusted stock on repeated runs.
         if (existingProduct.rows.length > 0) {
+          await client.query(
+            'UPDATE products SET category = $2, image_key = $3 WHERE id = $1 AND image_key IS NULL AND name = $4',
+            [existingProduct.rows[0]!.id, media.category, media.imageKey, item.name],
+          );
           continue;
         }
 
         const prodRes = await client.query<{ id: string }>(
-          `INSERT INTO products (wholesaler_id, sku, name, description, price, stock_quantity)
-           VALUES ($1, $2, $3, $4, $5, $6)
+          `INSERT INTO products (wholesaler_id, sku, name, description, price, stock_quantity, category, image_key)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            RETURNING id`,
-          [wholesalerId, item.sku, item.name, item.description, item.price, item.stock],
+          [
+            wholesalerId,
+            item.sku,
+            item.name,
+            item.description,
+            item.price,
+            item.stock,
+            media.category,
+            media.imageKey,
+          ],
         );
 
         const productId = prodRes.rows[0]?.id;

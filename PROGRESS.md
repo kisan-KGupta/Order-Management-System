@@ -1,6 +1,6 @@
 # Project Progress
 
-## Current Status
+## Earlier submission status
 - **Completed Phase**: Phase 7 & SEC-10 — Final Verification, Documentation Sync & Test DB Isolation
 - **Status**: Ready for technical interview demonstration and GitHub submission
 
@@ -29,3 +29,10 @@
 
 ## Known Blockers
 - None.
+
+## Modern Graphite redesign
+
+The role interfaces, collapsible sidebar, animated auth showcase, `DepotOrderButton` checkout flow, secure product image upload (`006_product_images.sql`), and idempotent wholesaler demo seed (`db:seed-wholesaler-demo`) are implemented and verified on `feature/premium-ui-ux`.
+- Verified static checks (`typecheck`, `lint`, `build`, `npm audit`) across `backend/` and `frontend/`.
+- Verified 25/25 backend tests (8/8 files, including real PostgreSQL concurrency, account, category filter, product image upload/security, and DB constraint tests on `inventory_orders_test`).
+- Verified `frontend/npm run test:browser`: 22 screens across 6 widths (`360px`–`1920px`), `WCAG findings: []`, 0 console/5xx errors, and refreshed screenshots in `docs/screenshots/`. See [UI QA](docs/UI_QA_REPORT.md) and [Handoff](HANDOFF.md).

@@ -1,4 +1,5 @@
-import { useEffect, useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { X } from 'lucide-react';
 
 interface ModalProps {
   open: boolean;
@@ -7,53 +8,51 @@ interface ModalProps {
   children: ReactNode;
   maxWidth?: number;
 }
-
 export function Modal({ open, title, onClose, children, maxWidth = 540 }: ModalProps) {
+  const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-
   useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
-
+    const dialog = ref.current;
+    if (!dialog || !open) return;
+    const opener = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
+  }, [open]);
   if (!open) return null;
-
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
+    <dialog
+      className="modal-dialog"
+      ref={ref}
+      aria-labelledby={titleId}
+      style={{ maxWidth }}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          const box = event.currentTarget.getBoundingClientRect();
+          if (
+            event.clientX < box.left ||
+            event.clientX > box.right ||
+            event.clientY < box.top ||
+            event.clientY > box.bottom
+          )
+            onClose();
         }
       }}
     >
-      <div
-        className="modal-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        style={{ maxWidth }}
-      >
-        <div className="modal-header">
-          <h2 id={titleId}>{title}</h2>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={onClose}
-            aria-label="Close dialog"
-          >
-            Close
-          </button>
-        </div>
-        <div className="modal-body">{children}</div>
+      <div className="modal-header">
+        <h2 id={titleId}>{title}</h2>
+        <button className="icon-button" aria-label="Close dialog" onClick={onClose}>
+          <X />
+        </button>
       </div>
-    </div>
+      <div className="modal-body">{children}</div>
+    </dialog>
   );
 }

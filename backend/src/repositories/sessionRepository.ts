@@ -1,3 +1,4 @@
+import { UnauthorizedError } from '../utils/errors.js';
 import type { Pool, PoolClient } from 'pg';
 import { pool } from '../config/database.js';
 import type { PublicUser, SessionData, UserRole } from '../types/auth.js';
@@ -22,14 +23,22 @@ export async function createSession(
     userId: string;
     csrfToken: string;
     expiresAt: Date;
+    verifiedHash: string;
   },
   db: Queryable = pool,
 ): Promise<void> {
-  await db.query(
+  const inserted = await db.query(
     `INSERT INTO sessions (sid, user_id, data, expires_at)
-     VALUES ($1, $2, $3::jsonb, $4)`,
-    [params.sid, params.userId, JSON.stringify({ csrfToken: params.csrfToken }), params.expiresAt],
+     SELECT $1, id, $3::jsonb, $4 FROM users WHERE id = $2 AND is_active AND password_hash = $5 FOR SHARE`,
+    [
+      params.sid,
+      params.userId,
+      JSON.stringify({ csrfToken: params.csrfToken }),
+      params.expiresAt,
+      params.verifiedHash,
+    ],
   );
+  if (!inserted.rowCount) throw new UnauthorizedError('Invalid email or password');
 }
 
 export async function findSessionWithUser(

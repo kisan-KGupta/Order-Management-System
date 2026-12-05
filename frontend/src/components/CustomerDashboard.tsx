@@ -1,14 +1,22 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { OrderFilters, type OrderQuery } from './OrderFilters.tsx';
+import { usePage } from './ui/usePage.ts';
+import { AccountPage } from './AccountPage.tsx';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { ProductImage } from './ui/ProductImage.tsx';
+import { Modal } from './ui/Modal.tsx';
 import { ApiError, formatApiError, ordersApi, productsApi } from '../api/client.ts';
 import type { Order, OrderStatusHistoryEntry, Product, User } from '../types/api.ts';
 import { formatCents, formatCurrency, toCents } from '../utils/currency.ts';
+import { ProductShelfCard } from './catalogue/ProductShelfCard.tsx';
+import { DepotOrderButton } from './ui/DepotOrderButton.tsx';
 import { OrderDetailPanel } from './OrderDetailPanel.tsx';
 import { AlertBanner } from './ui/AlertBanner.tsx';
 import { AppShell, type NavItem } from './ui/AppShell.tsx';
 import { ConfirmDialog } from './ui/ConfirmDialog.tsx';
 import { DataTable, type TableColumn } from './ui/DataTable.tsx';
 import { Pagination } from './ui/Pagination.tsx';
-import { getOrderStatusVariant, StatusBadge } from './ui/StatusBadge.tsx';
+import { getOrderStatusVariant } from '../utils/orderStatus.ts';
+import { StatusBadge } from './ui/StatusBadge.tsx';
 
 type CustomerNav = 'browse' | 'cart' | 'orders' | 'account';
 type StockFilter = 'all' | 'in_stock' | 'out_of_stock';
@@ -29,32 +37,57 @@ interface CustomerDashboardProps {
 }
 
 const PAGE_TITLES: Record<CustomerNav, string> = {
-  browse: 'Browse Products',
-  cart: 'Shopping Cart',
-  orders: 'My Orders',
-  account: 'My Account',
+  browse: 'Catalogue',
+  cart: 'Shopping cart',
+  orders: 'My orders',
+  account: 'Account settings',
 };
 
 function getStockBadge(qty: number) {
-  if (qty <= 0) return <StatusBadge label="Out of Stock" variant="danger" />;
+  if (qty <= 0) return <StatusBadge label="Out of stock" variant="danger" />;
   if (qty <= 10) return <StatusBadge label={`Low (${qty} left)`} variant="warning" />;
-  return <StatusBadge label="In Stock" variant="success" />;
+  return <StatusBadge label="In stock" variant="success" />;
 }
 
+const PAGES = Object.keys(PAGE_TITLES) as CustomerNav[];
+
 export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardProps) {
-  const [activeNav, setActiveNav] = useState<CustomerNav>('browse');
+  const [activeNav, setActiveNav] = usePage(PAGES, 'browse');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   // Catalogue
   const [products, setProducts] = useState<Product[]>([]);
   const [wholesalerOptions, setWholesalerOptions] = useState<Record<string, string>>({});
+  const [categories, setCategories] = useState<string[]>([]);
+  const request = useRef(0);
+  useEffect(() => {
+    let live = true;
+    productsApi
+      .filters()
+      .then((result) => {
+        if (live) {
+          setWholesalerOptions(result.suppliers);
+          setCategories(result.categories);
+        }
+      })
+      .catch((err) => {
+        if (live) setError(formatApiError(err));
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
   const [productsLoading, setProductsLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [wholesalerFilter, setWholesalerFilter] = useState('');
   const [stockFilter, setStockFilter] = useState<StockFilter>('all');
   const [page, setPage] = useState(1);
   const [totalProducts, setTotalProducts] = useState(0);
+  const [detail, setDetail] = useState<Product | null>(null);
+  const [category, setCategory] = useState('');
+  const [sort, setSort] = useState('listed');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [qtySelections, setQtySelections] = useState<Record<string, number>>({});
   const limit = 12;
 
@@ -67,6 +100,7 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
 
   // Orders
   const [orders, setOrders] = useState<Order[]>([]);
+  const [orderQuery, setOrderQuery] = useState<OrderQuery>({});
   const [ordersTotal, setOrdersTotal] = useState(0);
   const [ordersPage, setOrdersPage] = useState(1);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -77,11 +111,16 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
+  const ordersSeq = useRef(0);
+
   const loadProducts = useCallback(async () => {
+    const sequence = ++request.current;
     setProductsLoading(true);
     try {
       const res = await productsApi.list({
-        ...(search.trim() ? { search: search.trim() } : {}),
+        search: appliedSearch || undefined,
+        category: category || undefined,
+        sort,
         ...(wholesalerFilter ? { wholesalerId: wholesalerFilter } : {}),
         ...(stockFilter === 'in_stock'
           ? { inStock: true }
@@ -91,34 +130,33 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
         page,
         limit,
       });
+      if (sequence !== request.current) return;
       setProducts(res.items);
       setTotalProducts(res.total);
-      setWholesalerOptions((prev) => {
-        const next = { ...prev };
-        for (const p of res.items) {
-          next[p.wholesalerId] = p.wholesalerName ?? `Wholesaler #${p.wholesalerId}`;
-        }
-        return next;
-      });
     } catch (err) {
-      setError(formatApiError(err));
+      if (sequence === request.current) setError(formatApiError(err));
     } finally {
-      setProductsLoading(false);
+      if (sequence === request.current) setProductsLoading(false);
     }
-  }, [search, wholesalerFilter, stockFilter, page]);
+  }, [appliedSearch, category, sort, wholesalerFilter, stockFilter, page]);
 
-  const loadOrders = useCallback(async (targetPage = ordersPage) => {
-    setOrdersLoading(true);
-    try {
-      const res = await ordersApi.list({ page: targetPage, limit: 15 });
-      setOrders(res.items);
-      setOrdersTotal(res.total);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setOrdersLoading(false);
-    }
-  }, [ordersPage]);
+  const loadOrders = useCallback(
+    async (targetPage = ordersPage) => {
+      const seq = ++ordersSeq.current;
+      setOrdersLoading(true);
+      try {
+        const res = await ordersApi.list({ ...orderQuery, page: targetPage, limit: 15 });
+        if (seq !== ordersSeq.current) return;
+        setOrders(res.items);
+        setOrdersTotal(res.total);
+      } catch (err) {
+        if (seq === ordersSeq.current) setError(formatApiError(err));
+      } finally {
+        if (seq === ordersSeq.current) setOrdersLoading(false);
+      }
+    },
+    [ordersPage, orderQuery],
+  );
 
   useEffect(() => {
     setError(null);
@@ -129,7 +167,7 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
     }
   }, [activeNav, ordersPage, loadProducts, loadOrders]);
 
-  function addToCart(product: Product) {
+  function addToCart(product: Product, quantity = 1) {
     setError(null);
     setNotice(null);
 
@@ -138,7 +176,7 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
       return;
     }
 
-    const desiredQty = Math.max(1, qtySelections[product.id] ?? 1);
+    const desiredQty = Math.max(1, Math.floor(quantity));
     const cappedQty = Math.min(desiredQty, product.stockQuantity);
 
     if (cart.length > 0 && cart[0]!.product.wholesalerId !== product.wholesalerId) {
@@ -146,6 +184,12 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
       return;
     }
 
+    const already = cart.find((item) => item.product.id === product.id)?.quantity ?? 0;
+    const added = Math.min(cappedQty, product.stockQuantity - already);
+    if (added <= 0) {
+      setError('All available units are already in your cart');
+      return;
+    }
     setCart((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);
       if (existing) {
@@ -162,7 +206,7 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
       return [...prev, { product, quantity: cappedQty }];
     });
     setIdempotencyKey(crypto.randomUUID());
-    setNotice(`Added ${cappedQty} × ${product.name} to cart.`);
+    setNotice(`Added ${added} × ${product.name} to cart.`);
   }
 
   function confirmSwitchWholesalerCart() {
@@ -177,10 +221,11 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
 
   function updateCartQty(productId: string, quantity: number) {
     setError(null);
-    if (quantity <= 0) {
-      removeFromCart(productId);
-      return;
-    }
+    if (!Number.isInteger(quantity) || quantity < 1) return;
+    quantity = Math.min(
+      quantity,
+      cart.find((item) => item.product.id === productId)?.product.stockQuantity ?? 1,
+    );
     setCart((prev) =>
       prev.map((item) => (item.product.id === productId ? { ...item, quantity } : item)),
     );
@@ -192,32 +237,45 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
     setIdempotencyKey(crypto.randomUUID());
   }
 
-  async function confirmPlaceOrder() {
-    if (cart.length === 0) return;
+  const placedOrderRef = useRef<Order | null>(null);
+
+  async function confirmPlaceOrder(): Promise<boolean> {
+    if (cart.length === 0 || placingOrder) return false;
     setError(null);
     setNotice(null);
     setPlacingOrder(true);
+    placedOrderRef.current = null;
 
     try {
       const order = await ordersApi.placeOrder(
         cart.map((c) => ({ productId: c.product.id, quantity: c.quantity })),
         idempotencyKey,
       );
-      setCart([]);
-      setIdempotencyKey(crypto.randomUUID());
-      setConfirmOrderOpen(false);
-      setNotice(`Order #${order.id} placed successfully (Total: ${formatCurrency(order.totalAmount)}).`);
-      setActiveNav('orders');
-      await loadProducts();
+      placedOrderRef.current = order;
+      return true;
     } catch (err) {
-      setConfirmOrderOpen(false);
       setError(formatApiError(err));
       if (err instanceof ApiError && err.status === 409) {
         await loadProducts();
       }
-    } finally {
       setPlacingOrder(false);
+      return false;
     }
+  }
+
+  function handleOrderAnimationComplete() {
+    const order = placedOrderRef.current;
+    placedOrderRef.current = null;
+    setPlacingOrder(false);
+    if (!order) return;
+    setCart([]);
+    setIdempotencyKey(crypto.randomUUID());
+    setConfirmOrderOpen(false);
+    setNotice(
+      `Order #${order.id} placed successfully (Total: ${formatCurrency(order.totalAmount)}).`,
+    );
+    setActiveNav('orders');
+    void loadProducts();
   }
 
   async function handleViewOrder(orderId: string) {
@@ -250,7 +308,7 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
   function handleSearchSubmit(e: FormEvent) {
     e.preventDefault();
     setPage(1);
-    void loadProducts();
+    setAppliedSearch(search.trim());
   }
 
   const cartItemCount = cart.reduce((sum, i) => sum + i.quantity, 0);
@@ -264,67 +322,14 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
       : '';
 
   const navItems: NavItem[] = [
-    { id: 'browse', label: 'Browse Products' },
-    { id: 'cart', label: 'Shopping Cart', badge: cartItemCount > 0 ? cartItemCount : undefined },
-    { id: 'orders', label: 'My Orders' },
-    { id: 'account', label: 'My Account' },
-  ];
-
-  const catalogueColumns: TableColumn<Product>[] = [
-    { key: 'sku', header: 'SKU', render: (p) => <code>{p.sku}</code> },
-    {
-      key: 'name',
-      header: 'Product',
-      render: (p) => (
-        <>
-          <strong>{p.name}</strong>
-          {p.description ? <div className="muted">{p.description}</div> : null}
-        </>
-      ),
-    },
-    {
-      key: 'wholesaler',
-      header: 'Wholesaler',
-      render: (p) => p.wholesalerName ?? `Wholesaler #${p.wholesalerId}`,
-    },
-    { key: 'price', header: 'Price (NPR)', render: (p) => formatCurrency(p.price) },
-    { key: 'stockQty', header: 'Available', render: (p) => p.stockQuantity },
-    { key: 'stockStatus', header: 'Status', render: (p) => getStockBadge(p.stockQuantity) },
-    {
-      key: 'action',
-      header: 'Order',
-      render: (p) => (
-        <div className="btn-row">
-          <input
-            type="number"
-            aria-label={`Quantity for ${p.name}`}
-            min={1}
-            max={Math.max(1, p.stockQuantity)}
-            disabled={p.stockQuantity <= 0}
-            value={qtySelections[p.id] ?? 1}
-            onChange={(e) =>
-              setQtySelections((prev) => ({
-                ...prev,
-                [p.id]: Math.max(1, Number(e.target.value)),
-              }))
-            }
-            style={{ width: 64 }}
-          />
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            disabled={p.stockQuantity <= 0}
-            onClick={() => addToCart(p)}
-          >
-            Add to Cart
-          </button>
-        </div>
-      ),
-    },
+    { id: 'browse', label: 'Catalogue' },
+    { id: 'cart', label: 'Shopping cart', badge: cartItemCount > 0 ? cartItemCount : undefined },
+    { id: 'orders', label: 'My orders' },
+    { id: 'account', label: 'Account settings' },
   ];
 
   const orderColumns: TableColumn<Order>[] = [
-    { key: 'id', header: 'Order ID', render: (o) => `#${o.id}` },
+    { key: 'id', header: 'Order', render: (o) => `#${o.id}` },
     {
       key: 'wholesaler',
       header: 'Wholesaler',
@@ -343,7 +348,7 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
       render: (o) => (
         <div className="btn-row">
           <button type="button" className="btn btn-sm" onClick={() => void handleViewOrder(o.id)}>
-            Track Order
+            Track order
           </button>
           {(o.status === 'PENDING' || o.status === 'CONFIRMED') && (
             <button
@@ -366,7 +371,6 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
       activeNav={activeNav}
       onNavChange={(id) => setActiveNav(id as CustomerNav)}
       pageTitle={PAGE_TITLES[activeNav]}
-      breadcrumb={`Customer / ${PAGE_TITLES[activeNav]}`}
       onLogout={onLogout}
     >
       {error && <AlertBanner type="error" message={error} onDismiss={() => setError(null)} />}
@@ -375,7 +379,9 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
       {activeNav === 'browse' && (
         <section className="surface">
           <div className="surface-header">
-            <h2>Active Product Catalogue</h2>
+            <span className="catalogue-count">
+              {totalProducts} {totalProducts === 1 ? 'product' : 'products'}
+            </span>
             <form onSubmit={handleSearchSubmit} className="btn-row">
               <input
                 type="search"
@@ -395,7 +401,7 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
                   setPage(1);
                 }}
               >
-                <option value="">All Wholesalers</option>
+                <option value="">All suppliers</option>
                 {Object.entries(wholesalerOptions).map(([id, label]) => (
                   <option key={id} value={id}>
                     {label}
@@ -410,12 +416,25 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
                   setPage(1);
                 }}
               >
-                <option value="all">All Availability</option>
-                <option value="in_stock">In Stock Only</option>
-                <option value="out_of_stock">Out of Stock</option>
+                <option value="all">All availability</option>
+                <option value="in_stock">In stock</option>
+                <option value="out_of_stock">Out of stock</option>
+              </select>
+              <select
+                aria-label="Sort catalogue"
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="listed">Listing order</option>
+                <option value="price-low">Lowest price</option>
+                <option value="price-high">Highest price</option>
+                <option value="name">Name A–Z</option>
               </select>
               <button type="submit" className="btn btn-sm">
-                Apply
+                Search
               </button>
               {cartItemCount > 0 && (
                 <button
@@ -429,27 +448,104 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
             </form>
           </div>
 
-          <DataTable
-            columns={catalogueColumns}
-            rows={products}
-            rowKey={(p) => p.id}
-            loading={productsLoading}
-            emptyMessage="No active products match your filters."
-          />
+          <nav className="category-nav" aria-label="Product categories">
+            {['', ...categories].map((cat) => (
+              <button
+                key={cat}
+                aria-pressed={cat === category}
+                onClick={() => {
+                  setCategory(cat);
+                  setPage(1);
+                }}
+              >
+                {cat || 'All products'}
+              </button>
+            ))}
+          </nav>
+          {productsLoading ? (
+            <div className="state-box" role="status">
+              Loading products…
+            </div>
+          ) : !products.length ? (
+            <p className="state-box">No products match these filters</p>
+          ) : (
+            <div className="catalogue">
+              {products.map((p) => (
+                <ProductShelfCard
+                  key={p.id}
+                  product={p}
+                  stockBadge={getStockBadge(p.stockQuantity)}
+                  onViewDetails={setDetail}
+                  onAddToCart={(item) => addToCart(item)}
+                />
+              ))}
+            </div>
+          )}
+          <Modal
+            open={!!detail}
+            title={detail?.name ?? 'Product details'}
+            onClose={() => setDetail(null)}
+            maxWidth={740}
+          >
+            {detail && (
+              <div className="product-detail">
+                <ProductImage product={detail} />
+                <div>
+                  <code>{detail.sku}</code>
+                  <h3>{detail.category}</h3>
+                  <p>{detail.description}</p>
+                  <p>{detail.wholesalerName}</p>
+                  <strong>{formatCurrency(detail.price)}</strong>
+                  <p>{detail.stockQuantity} units available</p>
+                  <label className="field">
+                    Quantity
+                    <input
+                      type="number"
+                      min={1}
+                      max={detail.stockQuantity}
+                      value={qtySelections[detail.id] ?? 1}
+                      onChange={(e) =>
+                        setQtySelections({
+                          ...qtySelections,
+                          [detail.id]: Math.min(
+                            detail.stockQuantity,
+                            Math.max(1, Math.floor(Number(e.target.value))),
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                  <p>
+                    Subtotal{' '}
+                    <strong>
+                      {formatCents(toCents(detail.price) * (qtySelections[detail.id] ?? 1))}
+                    </strong>
+                  </p>
+                  <button
+                    className="btn btn-primary"
+                    disabled={!detail.stockQuantity}
+                    onClick={() => {
+                      addToCart(detail, qtySelections[detail.id] ?? 1);
+                      setDetail(null);
+                    }}
+                  >
+                    Add to cart
+                  </button>
+                </div>
+              </div>
+            )}
+          </Modal>
 
-          <Pagination
-            page={page}
-            limit={limit}
-            total={totalProducts}
-            onPageChange={setPage}
-          />
+          <Pagination page={page} limit={limit} total={totalProducts} onPageChange={setPage} />
         </section>
       )}
 
       {activeNav === 'cart' && (
         <section className="surface">
           <div className="surface-header">
-            <h2>Shopping Cart</h2>
+            <span className="muted">
+              {cartItemCount} {cartItemCount === 1 ? 'item' : 'items'}
+            </span>
             {cart.length > 0 && (
               <span className="muted">
                 Supplier: <strong>{cartWholesalerLabel}</strong>
@@ -466,18 +562,18 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
                 style={{ marginLeft: '0.5rem' }}
                 onClick={() => setActiveNav('browse')}
               >
-                Browse Products
+                Catalogue
               </button>
             </div>
           ) : (
             <>
               <div className="table-wrap">
-                <table>
+                <table className="cart-table">
                   <thead>
                     <tr>
                       <th>SKU</th>
                       <th>Product</th>
-                      <th>Unit Price (NPR)</th>
+                      <th>Unit price (NPR)</th>
                       <th>Quantity</th>
                       <th>Available</th>
                       <th>Line Total</th>
@@ -491,24 +587,27 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
                           <code>{item.product.sku}</code>
                         </td>
                         <td>
-                          <strong>{item.product.name}</strong>
+                          <div className="item-name">
+                            <ProductImage product={item.product} />
+                            <strong>{item.product.name}</strong>
+                          </div>
                         </td>
-                        <td>{formatCurrency(item.product.price)}</td>
-                        <td>
+                        <td data-label="Unit price">{formatCurrency(item.product.price)}</td>
+                        <td data-label="Quantity">
                           <input
                             type="number"
                             aria-label={`Cart quantity for ${item.product.name}`}
                             min={1}
                             max={Math.max(1, item.product.stockQuantity)}
                             value={item.quantity}
-                            onChange={(e) =>
-                              updateCartQty(item.product.id, Number(e.target.value))
-                            }
+                            onChange={(e) => updateCartQty(item.product.id, Number(e.target.value))}
                             style={{ width: 76 }}
                           />
                         </td>
-                        <td>{item.product.stockQuantity}</td>
-                        <td>{formatCents(toCents(item.product.price) * item.quantity)}</td>
+                        <td data-label="Available">{item.product.stockQuantity}</td>
+                        <td data-label="Line total">
+                          {formatCents(toCents(item.product.price) * item.quantity)}
+                        </td>
                         <td>
                           <button
                             type="button"
@@ -524,10 +623,7 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
                 </table>
               </div>
 
-              <div
-                className="surface"
-                style={{ marginTop: '1.25rem', marginBottom: 0, background: '#f8fafc' }}
-              >
+              <div className="checkout-summary">
                 <div className="btn-row" style={{ justifyContent: 'space-between' }}>
                   <div>
                     <div>
@@ -538,7 +634,7 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
                       Estimated Total: <strong>{formatCents(cartTotalCents)}</strong>
                     </div>
                     <div className="muted" style={{ fontSize: '0.78rem', marginTop: '0.2rem' }}>
-                      Final unit prices, totals, and stock availability are verified by the server.
+                      Price and availability are checked at checkout.
                     </div>
                   </div>
                   <div className="btn-row">
@@ -572,7 +668,9 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
       {activeNav === 'orders' && (
         <section className="surface">
           <div className="surface-header">
-            <h2>My Order History</h2>
+            <span className="muted">
+              {ordersTotal} {ordersTotal === 1 ? 'order' : 'orders'}
+            </span>
             <button
               type="button"
               className="btn btn-sm"
@@ -582,6 +680,13 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
             </button>
           </div>
 
+          <OrderFilters
+            value={orderQuery}
+            onChange={(next) => {
+              setOrderQuery(next);
+              setOrdersPage(1);
+            }}
+          />
           <DataTable
             columns={orderColumns}
             rows={orders}
@@ -599,70 +704,48 @@ export function CustomerDashboard({ currentUser, onLogout }: CustomerDashboardPr
         </section>
       )}
 
-      {activeNav === 'account' && (
-        <section className="surface">
-          <h2>My Account</h2>
-          <p className="muted">Authenticated profile information from your active session.</p>
-          <div className="table-wrap">
-            <table>
-              <tbody>
-                <tr>
-                  <th>User ID</th>
-                  <td>#{currentUser.id}</td>
-                </tr>
-                <tr>
-                  <th>Full Name</th>
-                  <td>{currentUser.fullName}</td>
-                </tr>
-                <tr>
-                  <th>Email</th>
-                  <td>{currentUser.email}</td>
-                </tr>
-                <tr>
-                  <th>Role</th>
-                  <td>
-                    <StatusBadge label={currentUser.role} variant="info" />
-                  </td>
-                </tr>
-                <tr>
-                  <th>Account Status</th>
-                  <td>
-                    <StatusBadge
-                      label={currentUser.isActive ? 'Active' : 'Disabled'}
-                      variant={currentUser.isActive ? 'success' : 'danger'}
-                    />
-                  </td>
-                </tr>
-                {currentUser.createdAt && (
-                  <tr>
-                    <th>Member Since</th>
-                    <td>{new Date(currentUser.createdAt).toLocaleString()}</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      {activeNav === 'account' && <AccountPage user={currentUser} onLogout={onLogout} />}
 
       <ConfirmDialog
         open={switchCartItem !== null}
-        title="Replace Shopping Cart?"
+        title="Replace Shopping cart?"
         message={`Your cart currently contains items from ${cartWholesalerLabel}. Orders must contain products from a single wholesaler. Replace your cart with ${switchCartItem?.product.name ?? ''} from ${switchCartItem?.product.wholesalerName ?? `Wholesaler #${switchCartItem?.product.wholesalerId ?? ''}`}?`}
         confirmLabel="Replace Cart"
         onConfirm={confirmSwitchWholesalerCart}
         onCancel={() => setSwitchCartItem(null)}
       />
 
-      <ConfirmDialog
+      <Modal
         open={confirmOrderOpen}
         title="Confirm Order Placement"
-        message={`Place order with ${cartWholesalerLabel} for ${cartItemCount} item(s) totaling ${formatCents(cartTotalCents)}?`}
-        confirmLabel="Confirm & Place Order"
-        busy={placingOrder}
-        onConfirm={() => void confirmPlaceOrder()}
-        onCancel={() => setConfirmOrderOpen(false)}
-      />
+        onClose={() => {
+          if (!placingOrder) setConfirmOrderOpen(false);
+        }}
+        maxWidth={460}
+      >
+        <p style={{ marginTop: 0 }}>
+          Place order with <strong>{cartWholesalerLabel}</strong> for{' '}
+          <strong>{cartItemCount}</strong> item{cartItemCount === 1 ? '' : 's'} totaling{' '}
+          <strong>{formatCents(cartTotalCents)}</strong>?
+        </p>
+        {error && <AlertBanner type="error" message={error} onDismiss={() => setError(null)} />}
+        <div className="btn-row" style={{ justifyContent: 'flex-end', marginTop: '1rem' }}>
+          <button
+            type="button"
+            className="btn"
+            disabled={placingOrder}
+            onClick={() => setConfirmOrderOpen(false)}
+          >
+            Cancel
+          </button>
+          <DepotOrderButton
+            label="Confirm & Place Order"
+            disabled={cart.length === 0}
+            onOrder={confirmPlaceOrder}
+            onSuccessComplete={handleOrderAnimationComplete}
+          />
+        </div>
+      </Modal>
 
       <ConfirmDialog
         open={cancelTarget !== null}

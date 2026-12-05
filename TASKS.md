@@ -49,3 +49,7 @@
 - [x] Run full Vitest + Supertest suite against `inventory_orders_test` and TypeScript (`tsc --noEmit`) checks (22/22 tests, 6/6 files, 0 audit vulnerabilities)
 - [x] Verify `docs/` matches implemented routes, schemas, and test results
 - [x] Finalize `AI_USAGE.md` and `PROGRESS.md`
+
+## Premium interface redesign
+
+The phase record, acceptance checks and verified visual QA results are tracked in [UI QA](docs/UI_QA_REPORT.md) and [handoff](HANDOFF.md).

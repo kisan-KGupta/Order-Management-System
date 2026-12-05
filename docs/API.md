@@ -195,3 +195,21 @@
 - **Auth**: `ADMIN` only
 - **Query**: `?actorUserId=1&action=ORDER_CANCELLED&page=1&limit=50`
 - **Response (`200 OK`)**: `{ "items": [ ... ], "page": 1, "limit": 50, "total": 10 }`
+
+## Account and catalogue updates
+
+| Endpoint | Access and behavior |
+| --- | --- |
+| PATCH /api/auth/profile | Signed-in user with CSRF. Accepts only `fullName`. Returns the updated public user and records PROFILE_UPDATED. |
+| POST /api/auth/password | Signed-in user with CSRF and rate limiting. Accepts `currentPassword`, `newPassword` and `confirmation`. Checks the current password under a user row lock. Success returns 204, revokes all sessions and clears the cookie. |
+| GET /api/auth/summary | Signed-in user. Returns order counts, delivered value and daily order activity. Customer and supplier aggregates use the session user ID. The supplier receives its stock totals. The Admin receives its own recent administrative activity and platform order totals. |
+| GET /api/products/filters | Authenticated catalogue filters. Includes supplier IDs, public display names and categories represented by active listings. |
+| GET /api/products/archived | Wholesaler only. Returns its own inactive listings with page and limit. |
+| POST /api/products/:id/activate | Owner wholesaler with CSRF. Restores a soft-deleted listing without changing inventory. A conflicting active SKU returns 409. |
+| GET /api/products/:id/images | Authenticated. Lists uploaded `product_images` metadata and `/api/products/media/:storageKey` URLs for an active product. |
+| POST /api/products/:id/images | Owner wholesaler with CSRF and upload rate limiting. Multipart `images` field (JPEG/PNG/WebP, max 5 MB/file, max 5 images/product), validated and re-encoded to WebP via `sharp`. |
+| PATCH /api/products/:id/images/:imageId/cover | Owner wholesaler with CSRF. Sets the selected image as the product cover image. |
+| DELETE /api/products/:id/images/:imageId | Owner wholesaler with CSRF. Deletes the image record, promotes the next image if needed, and removes the WebP file from disk. |
+| GET /api/products/media/:storageKey | Authenticated media route. Serves validated WebP assets from `backend/uploads/products/` with `X-Content-Type-Options: nosniff`; hides inactive/archived product media from other buyers. |
+
+Product listing supports `category` and `sort` (listed, price-low, price-high or name) before pagination. Product writes accept a predefined category. Optional imageKey selects a local image. Existing records default to General. Order listing accepts an exact orderId and status within the caller's existing scope. Order details include the current product name and SKU alongside the original quantity and price snapshots.

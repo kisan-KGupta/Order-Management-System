@@ -1,5 +1,7 @@
 # Inventory & Order Management System
 
+The Modern Graphite interface includes role-specific workspaces, account settings, product photography and order tracking. See [local startup and demo access](HANDOFF.md) and the [redesign verification report](docs/UI_QA_REPORT.md).
+
 A modular monolithic Inventory and Order Management System built with Node.js, Express.js, TypeScript, PostgreSQL (`pg`), Zod, `@node-rs/argon2`, PostgreSQL-backed sessions, Vitest + Supertest, and React + Vite.
 
 ---
@@ -46,11 +48,17 @@ Key database variables in `.env`:
    ```cmd
    npm run db:reset-admin-password
    ```
-4. *(Optional)* Seed realistic NPR demonstration wholesalers (`Ramesh Electronics`, `Everest IT Supplies`, `Lumbini Computer Traders`) and 12 products into `inventory_orders` (idempotent; preserves existing users, orders, and adjusted stock):
+4. *(Optional)* Seed realistic NPR demonstration wholesalers (`Ramesh Electronics`, `Everest IT Supplies`, `Lumbini Computer Traders`) and 44 demonstration products into `inventory_orders` (idempotent; preserves existing users, orders, and adjusted stock):
    ```powershell
    $env:NODE_ENV = "development"
    npm run db:seed-dev
    ```
+   To populate a specific local demo wholesaler account (defaults to `whole@saler.com`) with 16 products, 8 demo buyers, and 22 service-layer orders across recent days (development-only, idempotent):
+   ```powershell
+   $env:NODE_ENV = "development"
+   npm run db:seed-wholesaler-demo
+   ```
+5. **Product Image Storage (`006_product_images.sql`)**: Uploaded product photographs (JPEG, PNG, WebP; max 5 MB each, up to 5 per product) are decoded and re-encoded to WebP via `sharp` and stored under `backend/uploads/products/` (git-ignored) with metadata in `product_images`.
 5. Start the backend and frontend dev servers:
    ```cmd
    npm run dev
@@ -77,5 +85,5 @@ npm run db:test-migrate
 npm test
 ```
 
-> **Verified**: `npm run db:test-setup`, `npm run db:test-migrate`, `npm test` (6/6 test files, 22/22 tests), and `npm audit` (0 vulnerabilities) are verified on Windows PowerShell with PostgreSQL 16.
+> **Verified on `feature/premium-ui-ux`**: `npm run db:test-setup`, `npm run db:test-migrate`, `npm test` (8/8 test files, 25/25 tests), `npm audit` & `npm audit --omit=dev` (0 vulnerabilities), and `frontend/npm run test:browser` (22/22 screens × 6 widths, `WCAG findings: []`).
 > **Important**: Never run `docker compose down -v` unless you intentionally want to destroy all local PostgreSQL data and volumes.
