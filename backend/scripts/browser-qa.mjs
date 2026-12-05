@@ -125,6 +125,7 @@ try {
       if (res.status() >= 500) errors.add(res.status() + ' ' + new URL(res.url()).pathname);
     });
     await page.goto(origin);
+    await page.locator('.auth-card h1').waitFor();
     return page;
   };
   const button = (p, name) => p.getByRole('button', { name, exact: true });

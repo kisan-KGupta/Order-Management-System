@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { authApi, formatApiError } from '../api/client.ts';
 import type { User } from '../types/api.ts';
 import { AuthShowcase } from './AuthShowcase.tsx';
@@ -78,11 +79,11 @@ export function AuthViews({ onAuthenticated, sessionNotice }: AuthViewsProps) {
           <span>Inventory &amp; orders</span>
         </div>
         <div className="auth-card">
-          <h1>{mode === 'login' ? 'Sign in' : 'Create an account'}</h1>
+          <h1>{mode === 'login' ? 'Welcome back.' : "Let's get started."}</h1>
           <p className="auth-intro">
             {mode === 'login'
-              ? 'Sign in to manage stock, supplier dispatches, and orders.'
-              : 'Create a customer account to browse the wholesale catalogue and track orders.'}
+              ? 'Sign in to your workspace.'
+              : 'Create your account and start shopping.'}
           </p>
           {sessionNotice && <AlertBanner type="info" message={sessionNotice} />}
           {error && <AlertBanner type="error" message={error} onDismiss={() => setError(null)} />}
@@ -138,14 +139,17 @@ export function AuthViews({ onAuthenticated, sessionNotice }: AuthViewsProps) {
                 create
               />
             )}
-            <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading
-                ? mode === 'login'
-                  ? 'Signing in...'
-                  : 'Creating account...'
-                : mode === 'login'
-                  ? 'Sign in'
-                  : 'Create account'}
+            <button type="submit" className="btn btn-primary auth-submit-btn" disabled={loading}>
+              <span>
+                {loading
+                  ? mode === 'login'
+                    ? 'Signing in...'
+                    : 'Creating account...'
+                  : mode === 'login'
+                    ? 'Sign in'
+                    : 'Create account'}
+              </span>
+              {!loading && <ArrowRight className="auth-submit-arrow" size={16} aria-hidden="true" />}
             </button>
           </form>
           <p className="switch-auth">

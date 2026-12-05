@@ -5,6 +5,7 @@ const AdminDashboard = lazy(() =>
   import('./components/AdminDashboard.tsx').then((module) => ({ default: module.AdminDashboard })),
 );
 import { AuthViews } from './components/AuthViews.tsx';
+import { IntroSplash } from './components/IntroSplash.tsx';
 const CustomerDashboard = lazy(() =>
   import('./components/CustomerDashboard.tsx').then((module) => ({
     default: module.CustomerDashboard,
@@ -17,9 +18,23 @@ const WholesalerDashboard = lazy(() =>
 );
 import type { User } from './types/api.ts';
 
+const INTRO_STORAGE_KEY = 'ioms.intro.seen';
+
+function shouldShowIntro(): boolean {
+  try {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return false;
+    }
+    return window.sessionStorage.getItem(INTRO_STORAGE_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [introDone, setIntroDone] = useState<boolean>(() => !shouldShowIntro());
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -56,6 +71,22 @@ export default function App() {
     window.history.replaceState(null, '', window.location.pathname);
     setUser(null);
     setSessionNotice(null);
+  }
+
+  if (!introDone) {
+    return (
+      <IntroSplash
+        ready={!checkingSession}
+        onComplete={() => {
+          try {
+            window.sessionStorage.setItem(INTRO_STORAGE_KEY, '1');
+          } catch {
+            // Ignore storage errors
+          }
+          setIntroDone(true);
+        }}
+      />
+    );
   }
 
   if (checkingSession) {

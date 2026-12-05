@@ -22,9 +22,10 @@ Executed via `frontend/npm run test:browser` (`backend/scripts/browser-qa.mjs`) 
 
 > **Note**: The Unslop skill is not installed in this environment; its design principles (removing visual clutter, improving typography/alignment, fixing awkward copy, and verifying actual rendered screens) were applied directly.
 
-1. **Authentication Redesign (`AuthShowcase.tsx`, `AuthViews.tsx`, `styles.css`)**:
-   - Replaced the left-side dispatch image with an animated Modern Graphite operations ecosystem panel (`Order #1042 · Shipped` pipeline, stacked SKU/bin product cards with barcode SVG, and ledger footer; collapses cleanly on mobile).
-   - Diagnosed `"Invalid email or password"` against `inventory_orders` (`admin@yourdomain.com`, `ramesh.electronics@dev.local`, and `customer1@dev.local` all verified `login -> /api/auth/me -> logout`).
+1. **Authentication Redesign — "The Journey of an Order" (`IntroSplash.tsx`, `AuthShowcase.tsx`, `AuthViews.tsx`, `App.tsx`, `styles.css`)**:
+   - Added a ~2.0s Modern Graphite opening intro (`IntroSplash.tsx`) showing the IOMS brand reveal, warehouse shelves, parcel loading, and delivery van departure with `"Everything in motion."` / `"Your workspace is getting ready."` (gated to initial tab entry via `sessionStorage`, skipped under `prefers-reduced-motion: reduce`, and never flashing login to authenticated users).
+   - Replaced the technical left panel with `"The Journey of an Order"` (*"From shelf to doorstep."* / `"Inventory. Orders. Deliveries."`) featuring architectural warehouse shelving, a dock parcel, and a Modern Graphite IOMS delivery van.
+   - Refined `AuthViews.tsx` (`"Welcome back."` / `"Let's get started."`, `420px` form width, `48px` input heights, `ArrowRight` hover glide, mobile-first layout).
 2. **Shared Collapsible Sidebar (`AppShell.tsx`, `styles.css`)**:
    - Replaced the empty vertical icon rail and duplicate topbar links with a unified collapsible sidebar (`232px` expanded, `68px` collapsed, persisted in `localStorage` under `ioms.sidebar.collapsed`, Lucide icons, tooltips in collapsed mode, bottom profile/settings/logout, and mobile slide-over drawer).
 3. **Wholesaler & Admin Dashboard Overviews (`WholesalerDashboard.tsx`, `AdminDashboard.tsx`, `ActivityChart.tsx`)**:

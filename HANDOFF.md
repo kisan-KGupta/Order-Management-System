@@ -8,7 +8,7 @@ The redesign lives on `feature/premium-ui-ux`. The application uses the existing
 - **Backend Test Suite (7/7 files, 24/24 tests passing against `inventory_orders_test`)**:
   - `tests/auth.test.ts` (5), `tests/products.test.ts` (3), `tests/health.test.ts` (3), `tests/test-db-guard.test.ts` (5), `tests/db-constraints.test.ts` (1), `tests/orders.integration.test.ts` (5), `tests/account.integration.test.ts` (2, including category+search+sort+inStock+pagination regression).
 - **Frontend Static Checks & Audits**: `npm run typecheck`, `npm run lint`, `npm run build`, and `npm audit` (0 vulnerabilities) all passed.
-- **Playwright + Axe Browser QA (`npm run test:browser`)**: **PASS** — 22 screens across 6 viewport widths (`360px`, `390px`, `768px`, `1024px`, `1440px`, `1920px`), `WCAG findings: []`, 0 console/page/5xx errors, Geist font loaded, and refreshed screenshots saved in `docs/screenshots/`.
+- **Playwright + Axe Browser QA (`npm run test:browser`)**: **PASS** — 22 screens across 6 viewport widths (`360px`, `390px`, `768px`, `1024px`, `1440px`, `1920px`), `WCAG findings: []`, 0 console/page/5xx errors, Geist font loaded, and refreshed screenshots (including `"The Journey of an Order"` login/registration views) saved in `docs/screenshots/`.
 
 ## Start the application
 
